@@ -4,6 +4,10 @@ export const operationalPermissions = [
   { key: "inventario_configurar", label: "Configurar sucursales y alertas" },
   { key: "ventas_anular", label: "Anular ventas" },
   { key: "devoluciones", label: "Registrar devoluciones" },
+  {
+    key: "controlados_firmar",
+    label: "Firmar y ajustar el libro de controlados (Qu?mico Farmac?utico)",
+  },
 ] as const;
 
 export const PRIVATE_SECTIONS = [
@@ -22,6 +26,13 @@ export const PRIVATE_SECTIONS = [
   { key: "proveedores", label: "Proveedores", href: "/proveedores" },
   { key: "compras", label: "Compras", href: "/compras" },
   { key: "caja", label: "Caja del Día", href: "/caja-del-dia" },
+  { key: "recetas", label: "Recetas", href: "/recetas" },
+  { key: "convenios", label: "Convenios", href: "/convenios" },
+  {
+    key: "controlados",
+    label: "Libro de Controlados",
+    href: "/libro-controlados",
+  },
   { key: "ventas", label: "Historial", href: "/historial-y-reportes" },
   {
     key: "indicadores",
@@ -78,7 +89,17 @@ const sectionPermissions = {
   "/proveedores": ["proveedores"],
   "/compras": ["compras"],
   "/caja-del-dia": ["caja"],
-  "/historial-y-reportes": ["ventas", "indicadores"],
+  "/historial-y-reportes": [
+    "ventas",
+    "indicadores",
+    "inventario",
+    "recetas",
+    "controlados",
+    "controlados_firmar",
+  ],
+  "/recetas": ["recetas", "controlados", "pos"],
+  "/convenios": ["convenios"],
+  "/libro-controlados": ["controlados", "controlados_firmar"],
   "/auditoria-fefo": ["indicadores"],
   "/inventario-historico": ["indicadores"],
   "/usuarios": ["usuarios"],

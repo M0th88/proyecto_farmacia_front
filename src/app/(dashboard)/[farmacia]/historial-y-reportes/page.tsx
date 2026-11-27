@@ -7,7 +7,9 @@ import {
 import { panelDay } from "@/lib/dashboard-summary";
 import { pharmacyDb } from "@/lib/db/pharmacy-db";
 import { roleHasPermission } from "@/lib/private/permissions";
+import { rangoReporte, TIPOS_REPORTE } from "@/lib/private/reportes";
 import { pesos } from "@/lib/validation/punto-de-venta";
+import { ExportarReportes } from "./_components/exportar-reportes";
 import {
   getRecentOperations,
   OperacionesRecientes,
@@ -64,6 +66,16 @@ export default async function HistorialYReportesPage({
   const total = dias.reduce((n, d) => n + d.total, 0);
   const tickets = dias.reduce((n, d) => n + d.tickets, 0);
   const max = Math.max(1, ...dias.map((d) => d.total));
+  const opcionesReporte = Object.entries(TIPOS_REPORTE)
+    .filter(
+      ([, r]) =>
+        (!r.soloPrivada || pharmacy === "privada") &&
+        r.permisos.some((permission) =>
+          roleHasPermission(user.rol, permission),
+        ),
+    )
+    .map(([tipo, r]) => ({ tipo, titulo: r.titulo, usaFechas: r.usaFechas }));
+  const rangoInicial = rangoReporte();
   return (
     <section className="pos-shell">
       <header className="pos-header">
@@ -95,6 +107,14 @@ export default async function HistorialYReportesPage({
             <strong>{dias.filter((d) => d.tickets > 0).length}</strong>
           </div>
         </div>
+      )}
+      {opcionesReporte.length > 0 && !("error" in rangoInicial) && (
+        <ExportarReportes
+          pharmacy={pharmacy}
+          opciones={opcionesReporte}
+          desdeInicial={rangoInicial.desde}
+          hastaInicial={rangoInicial.hasta}
+        />
       )}
       {operacionesRecientes && (
         <OperacionesRecientes
