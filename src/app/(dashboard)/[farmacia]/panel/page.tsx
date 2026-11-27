@@ -19,7 +19,12 @@ async function PanelContent({ params }: PharmacyParams) {
   };
   return (
     <Dashboard
-      data={await dashboardSnapshot(pharmacyDb(pharmacy), access)}
+      data={
+        await dashboardSnapshot(
+          pharmacy === "asistencial" ? pharmacyDb(pharmacy) : undefined,
+          access,
+        )
+      }
       access={access}
       canOpenCatalog={roleHasPermission(user.rol, "catalogo")}
     />

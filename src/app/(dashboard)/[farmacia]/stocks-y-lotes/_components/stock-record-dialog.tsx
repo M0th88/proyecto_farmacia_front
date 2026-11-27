@@ -24,6 +24,7 @@ import {
   stockQueryKey,
   updateStock,
 } from "../actions";
+import { ReceiptForm } from "./receipt-form";
 import { StockForm } from "./stock-form";
 
 export function StockRecordDialog({
@@ -36,6 +37,7 @@ export function StockRecordDialog({
   onClose: () => void;
 }) {
   const pharmacy = usePharmacy();
+  const EntryForm = pharmacy === "privada" ? ReceiptForm : StockForm;
   const [saving, setSaving] = useState(false);
   const options = useQuery({
     queryKey: [...stockOptionsQueryKey, "edit", row.medicamentoId],
@@ -73,7 +75,7 @@ export function StockRecordDialog({
               Este producto aún no tiene lotes. Completa los datos para
               registrar su stock.
             </p>
-            <StockForm
+            <EntryForm
               options={options.data}
               initialProductId={row.medicamentoId}
               onSaved={onClose}

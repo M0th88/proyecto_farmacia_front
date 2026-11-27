@@ -1,6 +1,8 @@
 import "server-only";
 import { z } from "zod";
+import type { PharmacyDb } from "@/lib/db/pharmacy-db";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
+import { stockDisponibleFefo } from "@/lib/fefo";
 import type { PaginationResponse } from "@/lib/types/pagination";
 import type { StockMetrics, StockRow } from "@/lib/types/stock-y-lotes";
 import { stockDaysRemaining } from "./stock-dates";
@@ -27,8 +29,8 @@ export const stockListSchema = z.object({
   direction: z.enum(["asc", "desc"]).default("asc"),
 });
 
-export async function stockSnapshot(db = prismaPrivada) {
-  const products = await db.medicamento.findMany({
+export async function stockSnapshot(db?: PharmacyDb) {
+  const query = {
     orderBy: { nombre: "asc" },
     include: {
       lotes: {
@@ -36,7 +38,10 @@ export async function stockSnapshot(db = prismaPrivada) {
         include: { stocks: { include: { ubicacion: true } } },
       },
     },
-  });
+  } as const;
+  const products = db
+    ? await db.medicamento.findMany(query)
+    : await prismaPrivada.medicamento.findMany(query);
   const now = new Date();
   const metrics: StockMetrics = {
     productos: products.length,
@@ -50,7 +55,13 @@ export async function stockSnapshot(db = prismaPrivada) {
       .filter((lot) => lot.fechaVencimiento > now)
       .reduce(
         (sum, lot) =>
-          sum + lot.stocks.reduce((n, stock) => n + stock.cantidad, 0),
+          sum +
+          lot.stocks
+            .filter((stock) => db || stockDisponibleFefo(stock, lot, now))
+            .reduce(
+              (n, stock) => n + stock.cantidad - (stock.cantidadBloqueada ?? 0),
+              0,
+            ),
         0,
       );
     if (product.stockMinimo > 0 && available <= product.stockMinimo)
@@ -113,6 +124,20 @@ export async function stockSnapshot(db = prismaPrivada) {
       for (const stock of lot.stocks)
         rows.push({
           ...common,
+          estado:
+            expired ||
+            db ||
+            !("estado" in lot) ||
+            typeof lot.estado !== "string"
+              ? common.estado
+              : lot.estado !== "APTO"
+                ? lot.estado.replaceAll("_", " ")
+                : !("fechaRecepcion" in stock) ||
+                    !stock.fechaRecepcion ||
+                    !("sucursalId" in stock.ubicacion) ||
+                    !stock.ubicacion.sucursalId
+                  ? "Pendiente de conciliación"
+                  : common.estado,
           id: `stock-${stock.id}`,
           stockId: stock.id,
           ubicacion: stock.ubicacion.nombre,

@@ -135,6 +135,14 @@ export default async function DocumentoVentaPage({
             </dl>
           </section>
         )}
+        {"estado" in venta && venta.estado === "ANULADA" && (
+          <p className={styles.notice}>
+            Venta anulada.{" "}
+            {"motivoAnulacion" in venta
+              ? String(venta.motivoAnulacion ?? "")
+              : ""}
+          </p>
+        )}
         <div className={styles.table}>
           <table>
             <caption>Detalle de productos</caption>

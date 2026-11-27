@@ -1,3 +1,11 @@
+export const operationalPermissions = [
+  { key: "fefo_excepcion", label: "Autorizar excepción FEFO" },
+  { key: "inventario_liberar", label: "Conciliar y liberar inventario" },
+  { key: "inventario_configurar", label: "Configurar sucursales y alertas" },
+  { key: "ventas_anular", label: "Anular ventas" },
+  { key: "devoluciones", label: "Registrar devoluciones" },
+] as const;
+
 export const PRIVATE_SECTIONS = [
   { key: "inicio", label: "Panel", href: "/panel" },
   { key: "pos", label: "POS", href: "/punto-de-venta" },
@@ -27,8 +35,13 @@ export const PRIVATE_SECTIONS = [
   },
   { key: "roles", label: "Roles", href: "/roles" },
 ] as const;
-export type PrivatePermission = (typeof PRIVATE_SECTIONS)[number]["key"];
-export const ALL_PRIVATE_PERMISSIONS = PRIVATE_SECTIONS.map((s) => s.key);
+export type PrivatePermission =
+  | (typeof PRIVATE_SECTIONS)[number]["key"]
+  | (typeof operationalPermissions)[number]["key"];
+export const ALL_PRIVATE_PERMISSIONS = [
+  ...PRIVATE_SECTIONS.map((s) => s.key),
+  ...operationalPermissions.map((p) => p.key),
+];
 type Role = { nombre: string; permisos: string[] };
 
 export function roleHasPermission(role: Role, permiso: PrivatePermission) {
@@ -54,6 +67,7 @@ const sectionPermissions = {
   "/stocks-y-lotes": ["inventario"],
   "/otros-productos": ["inventario"],
   "/ubicaciones": ["inventario"],
+  "/sucursales": ["inventario"],
   "/cuarentena-sanitaria": ["inventario"],
   "/cuarentena-transitoria": ["inventario"],
   "/segregar-productos": ["inventario"],

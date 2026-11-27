@@ -2,6 +2,8 @@ import { pharmacyRoute } from "@/lib/auth/pharmacy-route";
 import { getPharmacyUser } from "@/lib/auth/session";
 import { roleHasPermission } from "@/lib/private/permissions";
 
+import * as privada from "./_privada";
+
 export const GET = pharmacyRoute(async (_request, pharmacy, db) => {
   const user = await getPharmacyUser(pharmacy);
   if (!user)
@@ -11,6 +13,7 @@ export const GET = pharmacyRoute(async (_request, pharmacy, db) => {
       { error: "Tu perfil no tiene permiso para esta operación." },
       { status: 403 },
     );
+  if (pharmacy === "privada") return privada.GET(_request);
   try {
     const medicamentos = await db.medicamento.findMany({
       where: { activo: true },
@@ -38,7 +41,12 @@ export const GET = pharmacyRoute(async (_request, pharmacy, db) => {
         stock: m.lotes
           .filter((l) => l.fechaVencimiento > ahora)
           .reduce(
-            (s, l) => s + l.stocks.reduce((n, x) => n + x.cantidad, 0),
+            (s, l) =>
+              s +
+              l.stocks.reduce(
+                (n, x) => n + x.cantidad - x.cantidadBloqueada,
+                0,
+              ),
             0,
           ),
       })),

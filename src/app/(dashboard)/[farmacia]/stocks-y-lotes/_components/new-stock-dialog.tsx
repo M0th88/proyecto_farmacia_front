@@ -7,10 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { stockOptions, stockOptionsQueryKey } from "../actions";
+import { ReceiptForm } from "./receipt-form";
 import { StockForm } from "./stock-form";
 
 export function NewStockDialog({ currentUserId }: { currentUserId: number }) {
   const pharmacy = usePharmacy();
+  const EntryForm = pharmacy === "privada" ? ReceiptForm : StockForm;
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const options = useQuery({
@@ -47,7 +49,7 @@ export function NewStockDialog({ currentUserId }: { currentUserId: number }) {
             stock.
           </p>
         ) : (
-          <StockForm
+          <EntryForm
             options={options.data}
             onSaved={() => setOpen(false)}
             onCancel={() => setOpen(false)}

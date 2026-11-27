@@ -1,5 +1,6 @@
 import "server-only";
 import { Prisma } from "@/generated/privada/client";
+import type { PharmacyDb } from "@/lib/db/pharmacy-db";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import type { StockEntry } from "@/lib/types/stock-y-lotes";
 import { stockDate, stockExpiry } from "./stock-dates";
@@ -7,7 +8,7 @@ import { stockDate, stockExpiry } from "./stock-dates";
 export async function addStock(
   input: StockEntry,
   userId: number,
-  db = prismaPrivada,
+  db: PharmacyDb = prismaPrivada as unknown as PharmacyDb,
 ) {
   const expires = stockExpiry(input.fechaVencimiento);
   if (expires <= new Date())

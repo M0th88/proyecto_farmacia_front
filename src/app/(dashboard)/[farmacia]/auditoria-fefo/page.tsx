@@ -1,14 +1,31 @@
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { requirePharmacySection } from "@/lib/auth/pharmacy-permissions";
 import {
   type PharmacyParams,
   resolvePharmacy,
 } from "@/lib/auth/pharmacy-scope";
+import { canOperate } from "@/lib/fefo";
 import { EmptyPrivateSection } from "../_components/empty-private-section";
+import { AuditoriaFefo } from "./_components/auditoria-fefo";
+import { AuditoriaFefoLoading } from "./_components/auditoria-fefo-loading";
 
 export const instant = false;
 
-export default async function Page({ params }: PharmacyParams) {
+async function Content({ params }: PharmacyParams) {
   const pharmacy = await resolvePharmacy(params);
-  await requirePharmacySection(pharmacy, "/auditoria-fefo");
-  return <EmptyPrivateSection title="Auditoría FEFO" />;
+  const user = await requirePharmacySection(pharmacy, "/auditoria-fefo");
+  if (pharmacy === "asistencial")
+    return <EmptyPrivateSection title="Auditoría FEFO" />;
+
+  if (!canOperate(user, "inventario")) redirect("/privada/sin-acceso");
+  return <AuditoriaFefo />;
+}
+
+export default function Page({ params }: PharmacyParams) {
+  return (
+    <Suspense fallback={<AuditoriaFefoLoading />}>
+      <Content params={params} />
+    </Suspense>
+  );
 }

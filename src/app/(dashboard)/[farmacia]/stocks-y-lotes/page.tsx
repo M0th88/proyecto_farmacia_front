@@ -20,7 +20,9 @@ export const instant = false;
 async function StockContent({ params }: PharmacyParams) {
   const pharmacy = await resolvePharmacy(params);
   const user = await requirePharmacySection(pharmacy, "/stocks-y-lotes");
-  const snapshot = await stockSnapshot(pharmacyDb(pharmacy));
+  const snapshot = await stockSnapshot(
+    pharmacy === "asistencial" ? pharmacyDb(pharmacy) : undefined,
+  );
   const queryClient = getQueryClient();
   queryClient.setQueryData([...stockQueryKey, user.id, "", []], {
     pages: [

@@ -25,8 +25,20 @@ const denied = () =>
     { status: 403 },
   );
 export const GET = pharmacyRoute(async (request, pharmacy, db) => {
-  if (!(await catalogUser(pharmacy))) return denied();
   const params = new URL(request.url).searchParams;
+  const otherProductsList =
+    params.get("otros") === "1" &&
+    !params.has("id") &&
+    params.get("opciones") !== "1";
+  const user = await getPharmacyUser(pharmacy);
+  if (
+    !user ||
+    !(
+      roleHasPermission(user.rol, "catalogo") ||
+      (otherProductsList && roleHasPermission(user.rol, "inventario"))
+    )
+  )
+    return denied();
   try {
     if (params.has("id")) {
       const id = z.coerce.number().int().positive().safeParse(params.get("id"));
@@ -53,7 +65,7 @@ export const GET = pharmacyRoute(async (request, pharmacy, db) => {
     const options = productListSchema.safeParse(Object.fromEntries(params));
     if (!options.success)
       return Response.json({ error: "Filtros inválidos." }, { status: 400 });
-    const snapshot = await productSnapshot(db);
+    const snapshot = await productSnapshot(db, params.get("otros") === "1");
     return Response.json({
       ...paginateProducts(snapshot.rows, options.data),
       metrics: snapshot.metrics,
@@ -161,9 +173,17 @@ export const POST = pharmacyRoute(async (request, pharmacy, db) => {
       { status: 400 },
     );
   try {
-    return Response.json(await createProduct(parsed.data, undefined, db), {
-      status: 201,
-    });
+    return Response.json(
+      await createProduct(
+        parsed.data,
+        undefined,
+        db,
+        params.get("otros") === "1",
+      ),
+      {
+        status: 201,
+      },
+    );
   } catch (error) {
     const message =
       error instanceof Error && !("code" in error)

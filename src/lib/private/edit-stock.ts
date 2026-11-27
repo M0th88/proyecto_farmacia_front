@@ -1,5 +1,6 @@
 import "server-only";
 import { Prisma } from "@/generated/privada/client";
+import type { PharmacyDb } from "@/lib/db/pharmacy-db";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import type { StockEdit } from "@/lib/types/stock-y-lotes";
 import { stockDate, stockExpiry } from "./stock-dates";
@@ -7,7 +8,7 @@ import { stockDate, stockExpiry } from "./stock-dates";
 export async function editStock(
   input: StockEdit,
   userId: number,
-  db = prismaPrivada,
+  db: PharmacyDb = prismaPrivada as unknown as PharmacyDb,
 ) {
   if (input.fechaFabricacion > stockDate(new Date()))
     throw new Error("La fecha de fabricación no puede estar en el futuro.");
@@ -29,6 +30,10 @@ export async function editStock(
       )
         throw new Error(
           "El stock cambió o ya no existe. Actualiza la tabla antes de editar.",
+        );
+      if (stock && input.cantidad < (stock.cantidadBloqueada ?? 0))
+        throw new Error(
+          "La cantidad no puede quedar por debajo de las unidades en cuarentena.",
         );
       await tx.lote.update({
         where: { id: lot.id },

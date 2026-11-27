@@ -32,6 +32,7 @@ export default async function CajaDelDiaPage({ params }: PharmacyParams) {
   const ventas = (
     await pharmacyDb(pharmacy).venta.findMany({
       where: {
+        ...(pharmacy === "privada" ? { estado: "CONFIRMADA" } : {}),
         creadaEn: { gte: new Date(ahora.getTime() - 48 * 60 * 60 * 1000) },
       },
       select: { creadaEn: true, metodoPago: true, total: true },
@@ -53,7 +54,7 @@ export default async function CajaDelDiaPage({ params }: PharmacyParams) {
           <h1>Caja del Día</h1>
           <span>Resumen de las ventas internas registradas hoy en Chile.</span>
           {(puedeUsarPos || puedeVerHistorial) && (
-            <p>
+            <nav className="pos-accesos" aria-label="Accesos de caja">
               {puedeUsarPos && (
                 <Link href={`/${pharmacy}/punto-de-venta`}>Ir al POS</Link>
               )}
@@ -64,7 +65,7 @@ export default async function CajaDelDiaPage({ params }: PharmacyParams) {
                   Historial de ventas
                 </Link>
               )}
-            </p>
+            </nav>
           )}
         </div>
       </header>

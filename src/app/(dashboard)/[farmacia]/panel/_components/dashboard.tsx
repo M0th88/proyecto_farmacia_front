@@ -448,7 +448,7 @@ export function Dashboard({
                     <tr key={sale.id}>
                       <td>
                         <Link
-                          href={`/${pharmacy}/historial-y-reportes#operaciones-recientes`}
+                          href={`/${pharmacy}/historial-y-reportes/${sale.id}`}
                         >
                           Venta #{sale.id}
                         </Link>

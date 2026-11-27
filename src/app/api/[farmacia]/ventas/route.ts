@@ -8,6 +8,7 @@ import {
   facturacionSchema,
   montoPos,
 } from "@/lib/validation/punto-de-venta";
+import * as privada from "./_privada";
 
 class VentaRechazada extends Error {}
 
@@ -42,6 +43,7 @@ export const GET = pharmacyRoute(async (_request, pharmacy, db) => {
       { error: "Tu perfil no tiene permiso para esta operación." },
       { status: 403 },
     );
+  if (pharmacy === "privada") return privada.GET();
   try {
     const ventas = await db.venta.findMany({
       take: 30,
@@ -89,6 +91,7 @@ export const POST = pharmacyRoute(async (request, pharmacy, db) => {
       { error: "Tu perfil no tiene permiso para esta operación." },
       { status: 403 },
     );
+  if (pharmacy === "privada") return privada.POST(request);
   const parsed = entrada.safeParse(await request.json().catch(() => null));
   if (!parsed.success)
     return Response.json(
@@ -158,10 +161,18 @@ export const POST = pharmacyRoute(async (request, pharmacy, db) => {
           for (const lote of medicamento.lotes) {
             for (const stock of lote.stocks) {
               if (pendiente === 0) break;
-              const cantidad = Math.min(pendiente, stock.cantidad);
+              const cantidad = Math.min(
+                pendiente,
+                stock.cantidad - stock.cantidadBloqueada,
+              );
               if (cantidad <= 0) continue;
               const actualizado = await tx.stock.updateMany({
-                where: { id: stock.id, cantidad: { gte: cantidad } },
+                where: {
+                  id: stock.id,
+                  cantidad: { gte: cantidad + stock.cantidadBloqueada },
+                  cantidadBloqueada: stock.cantidadBloqueada,
+                  lote: { fechaVencimiento: { gt: new Date() } },
+                },
                 data: { cantidad: { decrement: cantidad } },
               });
               if (actualizado.count !== 1)
@@ -278,3 +289,9 @@ function respuestaVenta(venta: {
     { status: 201 },
   );
 }
+
+export const PATCH = pharmacyRoute(async (request, pharmacy) =>
+  pharmacy === "privada"
+    ? privada.PATCH(request)
+    : new Response(null, { status: 405 }),
+);

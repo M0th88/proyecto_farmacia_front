@@ -1,6 +1,8 @@
 import "server-only";
 import { panelDay } from "@/lib/dashboard-summary";
+import type { PharmacyDb } from "@/lib/db/pharmacy-db";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
+import { stockDisponibleFefo } from "@/lib/fefo";
 import {
   stockDate,
   stockDaysRemaining,
@@ -9,51 +11,59 @@ import {
 import type { DashboardData } from "@/lib/types/panel";
 
 export async function dashboardSnapshot(
-  db = prismaPrivada,
+  db?: PharmacyDb,
   access = { sales: true, inventory: true },
 ): Promise<DashboardData> {
   const now = new Date();
   const today = stockDate(now);
   const start = new Date(stockExpiry(panelDay(today, -60)).getTime() + 1);
+  const salesQuery = {
+    where: { creadaEn: { gte: start, lte: now } },
+    orderBy: { creadaEn: "desc" },
+    select: {
+      id: true,
+      creadaEn: true,
+      total: true,
+      metodoPago: true,
+      detalles: {
+        select: {
+          medicamentoId: true,
+          cantidad: true,
+          subtotal: true,
+          medicamento: { select: { nombre: true } },
+        },
+      },
+    },
+  } as const;
+  const productsQuery = {
+    select: {
+      id: true,
+      nombre: true,
+      activo: true,
+      stockMinimo: true,
+      lotes: {
+        include: {
+          stocks: {
+            include: { ubicacion: true },
+          },
+        },
+      },
+    },
+  } as const;
   const [sales, products] = await Promise.all([
-    access.sales
-      ? db.venta.findMany({
-          where: { creadaEn: { gte: start, lte: now } },
-          orderBy: { creadaEn: "desc" },
-          select: {
-            id: true,
-            creadaEn: true,
-            total: true,
-            metodoPago: true,
-            detalles: {
-              select: {
-                medicamentoId: true,
-                cantidad: true,
-                subtotal: true,
-                medicamento: { select: { nombre: true } },
-              },
-            },
-          },
-        })
-      : [],
-    access.inventory
-      ? db.medicamento.findMany({
-          select: {
-            id: true,
-            nombre: true,
-            activo: true,
-            stockMinimo: true,
-            lotes: {
-              select: {
-                id: true,
-                numeroLote: true,
-                fechaVencimiento: true,
-                stocks: { select: { cantidad: true } },
-              },
-            },
-          },
-        })
-      : [],
+    !access.sales
+      ? []
+      : db
+        ? db.venta.findMany(salesQuery)
+        : prismaPrivada.venta.findMany({
+            ...salesQuery,
+            where: { ...salesQuery.where, estado: "CONFIRMADA" },
+          }),
+    !access.inventory
+      ? []
+      : db
+        ? db.medicamento.findMany(productsQuery)
+        : prismaPrivada.medicamento.findMany(productsQuery),
   ]);
   const inventory = { vigente: 0, proximo: 0, vencido: 0 };
   const lows: DashboardData["bajos"] = [];
@@ -69,7 +79,13 @@ export async function dashboardSnapshot(
       const days = stockDaysRemaining(lot.fechaVencimiento, now);
       if (lot.fechaVencimiento <= now) inventory.vencido += quantity;
       else {
-        available += quantity;
+        available += lot.stocks
+          .filter((stock) => db || stockDisponibleFefo(stock, lot, now))
+          .reduce(
+            (sum, stock) =>
+              sum + stock.cantidad - (stock.cantidadBloqueada ?? 0),
+            0,
+          );
         if (days <= 30) inventory.proximo += quantity;
         else inventory.vigente += quantity;
       }

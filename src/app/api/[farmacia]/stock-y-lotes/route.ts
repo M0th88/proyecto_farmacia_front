@@ -11,6 +11,7 @@ import {
 } from "@/lib/private/stock";
 import { stockDate } from "@/lib/private/stock-dates";
 import { stockEditSchema, stockEntrySchema } from "@/lib/types/stock-y-lotes";
+import * as privada from "./_privada";
 
 async function inventoryUser(pharmacy: Pharmacy) {
   const user = await getPharmacyUser(pharmacy);
@@ -23,6 +24,7 @@ const denied = () =>
   );
 
 export const GET = pharmacyRoute(async (request, pharmacy, db) => {
+  if (pharmacy === "privada") return privada.GET(request);
   if (!(await inventoryUser(pharmacy))) return denied();
   const params = new URL(request.url).searchParams;
   try {
@@ -80,6 +82,7 @@ export const GET = pharmacyRoute(async (request, pharmacy, db) => {
 });
 
 export const POST = pharmacyRoute(async (request, pharmacy, db) => {
+  if (pharmacy === "privada") return privada.POST();
   const user = await inventoryUser(pharmacy);
   if (!user) return denied();
   const parsed = stockEntrySchema.safeParse(
@@ -103,6 +106,7 @@ export const POST = pharmacyRoute(async (request, pharmacy, db) => {
   }
 });
 export const PATCH = pharmacyRoute(async (request, pharmacy, db) => {
+  if (pharmacy === "privada") return privada.PATCH(request);
   const user = await inventoryUser(pharmacy);
   if (!user) return denied();
   const parsed = stockEditSchema.safeParse(

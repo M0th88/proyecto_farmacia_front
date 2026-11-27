@@ -1,14 +1,8 @@
-import { requirePharmacySection } from "@/lib/auth/pharmacy-permissions";
-import {
-  type PharmacyParams,
-  resolvePharmacy,
-} from "@/lib/auth/pharmacy-scope";
-import { EmptyPrivateSection } from "../_components/empty-private-section";
+import type { PharmacyParams } from "@/lib/auth/pharmacy-scope";
+import { ConfiguracionAlmacenPage } from "../_components/configuracion-almacen-page";
 
 export const instant = false;
 
-export default async function Page({ params }: PharmacyParams) {
-  const pharmacy = await resolvePharmacy(params);
-  await requirePharmacySection(pharmacy, "/ubicaciones");
-  return <EmptyPrivateSection title="Ubicaciones" />;
+export default function Page(props: PharmacyParams) {
+  return <ConfiguracionAlmacenPage {...props} vista="Ubicaciones" />;
 }

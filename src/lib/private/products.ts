@@ -2,6 +2,7 @@ import "server-only";
 import { randomInt } from "node:crypto";
 import { z } from "zod";
 import { Prisma } from "@/generated/privada/client";
+import type { PharmacyDb } from "@/lib/db/pharmacy-db";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import type { PaginationResponse } from "@/lib/types/pagination";
 import type {
@@ -41,10 +42,19 @@ export const productListSchema = z.object({
     .default("nombre"),
   direction: z.enum(["asc", "desc"]).default("asc"),
 });
-export async function productSnapshot(db = prismaPrivada) {
+export async function productSnapshot(
+  db: PharmacyDb = prismaPrivada as unknown as PharmacyDb,
+  otros = false,
+) {
   const products = await db.medicamento.findMany({
+    ...(otros && {
+      where: { datosCatalogo: { path: ["tipoProducto"], equals: "OTRO" } },
+    }),
     orderBy: { nombre: "asc" },
-    include: { categoria: true, lotes: { include: { stocks: true } } },
+    include: {
+      categoria: true,
+      lotes: { select: { stocks: { select: { cantidad: true } } } },
+    },
   });
   const rows: ProductRow[] = products.map((product) => ({
     id: product.id,
@@ -124,7 +134,8 @@ export function paginateProducts(
 export async function createProduct(
   input: ProductProfile,
   id?: number,
-  db = prismaPrivada,
+  db: PharmacyDb = prismaPrivada as unknown as PharmacyDb,
+  otros = false,
 ) {
   return db.$transaction(async (tx) => {
     if (id && !(await tx.medicamento.findUnique({ where: { id } })))
@@ -183,6 +194,7 @@ export async function createProduct(
       : tx.medicamento.create({
           data: {
             ...data,
+            ...(otros && { datosCatalogo: { tipoProducto: "OTRO" } }),
             ...(Object.values(input.fichaChile).some(Boolean)
               ? { fichaChile: { create: ficha } }
               : {}),
@@ -194,7 +206,7 @@ export async function createProduct(
 
 export async function productDetail(
   id: number,
-  db = prismaPrivada,
+  db: PharmacyDb = prismaPrivada as unknown as PharmacyDb,
 ): Promise<ProductDetail | null> {
   const product = await db.medicamento.findUnique({
     where: { id },
@@ -231,7 +243,10 @@ export async function productDetail(
   };
 }
 
-export async function deleteProduct(id: number, db = prismaPrivada) {
+export async function deleteProduct(
+  id: number,
+  db: PharmacyDb = prismaPrivada as unknown as PharmacyDb,
+) {
   return db.$transaction(
     async (tx) => {
       const product = await tx.medicamento.findUnique({
@@ -254,7 +269,7 @@ export async function deleteProduct(id: number, db = prismaPrivada) {
 
 export async function productLabel(
   id: number,
-  db = prismaPrivada,
+  db: PharmacyDb = prismaPrivada as unknown as PharmacyDb,
 ): Promise<ProductLabel | null> {
   const product = await db.medicamento.findUnique({
     where: { id },
@@ -268,6 +283,10 @@ export async function productLabel(
           id: true,
           numeroLote: true,
           fechaVencimiento: true,
+          ...(db === (prismaPrivada as unknown as PharmacyDb) && {
+            precisionVencimiento: true,
+            rotuloVencimiento: true,
+          }),
           stocks: {
             where: { cantidad: { gt: 0 } },
             orderBy: { ubicacion: { nombre: "asc" } },
@@ -286,12 +305,24 @@ export async function productLabel(
       id: lote.id,
       numero: lote.numeroLote,
       vencimiento: stockDate(lote.fechaVencimiento),
+      ...("precisionVencimiento" in lote &&
+        (lote.precisionVencimiento !== "DIA" ||
+          !("rotuloVencimiento" in lote && lote.rotuloVencimiento)) && {
+          rotuloPendiente:
+            "rotuloVencimiento" in lote &&
+            typeof lote.rotuloVencimiento === "string"
+              ? lote.rotuloVencimiento
+              : "Sin confirmar",
+        }),
       ubicaciones: lote.stocks.map(({ ubicacion }) => ubicacion),
     })),
   };
 }
 
-export async function assignProductBarcode(id: number, db = prismaPrivada) {
+export async function assignProductBarcode(
+  id: number,
+  db: PharmacyDb = prismaPrivada as unknown as PharmacyDb,
+) {
   const product = await productLabel(id, db);
   if (!product || product.codigoBarra) return product;
 

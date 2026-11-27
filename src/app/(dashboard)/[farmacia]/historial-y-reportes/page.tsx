@@ -7,7 +7,7 @@ import {
 import { panelDay } from "@/lib/dashboard-summary";
 import { pharmacyDb } from "@/lib/db/pharmacy-db";
 import { roleHasPermission } from "@/lib/private/permissions";
-import { pesos } from "./_components/format";
+import { pesos } from "@/lib/validation/punto-de-venta";
 import {
   getRecentOperations,
   OperacionesRecientes,
@@ -41,6 +41,7 @@ export default async function HistorialYReportesPage({
     puedeVerReportes
       ? db.venta.findMany({
           where: {
+            ...(pharmacy === "privada" ? { estado: "CONFIRMADA" } : {}),
             creadaEn: {
               gte: new Date(ahora.getTime() - 15 * 24 * 60 * 60 * 1000),
             },
@@ -48,7 +49,7 @@ export default async function HistorialYReportesPage({
           select: { creadaEn: true, total: true },
         })
       : [],
-    puedeVerHistorial ? getRecentOperations(busqueda, db) : [],
+    puedeVerHistorial ? getRecentOperations(busqueda, pharmacy) : null,
   ]);
   const hoy = diaChile(ahora);
   const dias = Array.from({ length: 14 }, (_, i) => {
@@ -95,10 +96,10 @@ export default async function HistorialYReportesPage({
           </div>
         </div>
       )}
-      {puedeVerHistorial && (
+      {operacionesRecientes && (
         <OperacionesRecientes
           pharmacy={pharmacy}
-          ventas={operacionesRecientes}
+          resultado={operacionesRecientes}
           busqueda={busqueda}
         />
       )}

@@ -1,14 +1,14 @@
-import { requirePharmacySection } from "@/lib/auth/pharmacy-permissions";
-import {
-  type PharmacyParams,
-  resolvePharmacy,
-} from "@/lib/auth/pharmacy-scope";
-import { EmptyPrivateSection } from "../_components/empty-private-section";
+import { Suspense } from "react";
+import type { PharmacyParams } from "@/lib/auth/pharmacy-scope";
+import { ProductsContent } from "../productos-y-empaques/_components/products-content";
+import Loading from "./loading";
 
 export const instant = false;
 
-export default async function Page({ params }: PharmacyParams) {
-  const pharmacy = await resolvePharmacy(params);
-  await requirePharmacySection(pharmacy, "/otros-productos");
-  return <EmptyPrivateSection title="Otros Productos" />;
+export default function Page({ params }: PharmacyParams) {
+  return (
+    <Suspense fallback={<Loading />}>
+      <ProductsContent params={params} otros />
+    </Suspense>
+  );
 }

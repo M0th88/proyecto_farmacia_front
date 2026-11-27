@@ -15,7 +15,11 @@ function load(path, dependencies = {}) {
   });
   const loadedModule = { exports: {} };
   new Function("require", "module", "exports", outputText)(
-    (name) => dependencies[name] ?? require(name),
+    (name) =>
+      dependencies[name] ??
+      (name.startsWith("@/lib/")
+        ? load(`../src/${name.slice(2)}.ts`)
+        : require(name)),
     loadedModule,
     loadedModule.exports,
   );
@@ -52,12 +56,29 @@ const routeDependencies = {
   "@/lib/auth/session": { getPharmacyUser: async () => sessionUser },
   "@/lib/private/permissions": permissions,
 };
-const catalog = load(
-  "../src/app/api/[farmacia]/catalogo/route.ts",
-  routeDependencies,
-);
+const privateRouteDependencies = {
+  "@/lib/db/prisma-privada": {
+    prismaPrivada: {
+      medicamento: { findMany: async () => [] },
+      venta: { findMany: async () => [] },
+    },
+  },
+  "@/lib/private/auth": { currentPrivateUser: async () => sessionUser },
+};
+const catalog = load("../src/app/api/[farmacia]/catalogo/route.ts", {
+  ...routeDependencies,
+  "./_privada": load(
+    "../src/app/api/[farmacia]/catalogo/_privada.ts",
+    privateRouteDependencies,
+  ),
+});
 const sales = load("../src/app/api/[farmacia]/ventas/route.ts", {
   ...routeDependencies,
+  "./_privada": load("../src/app/api/[farmacia]/ventas/_privada.ts", {
+    ...privateRouteDependencies,
+    "@/generated/privada/client": {},
+    "@/lib/private/fefo-sales": {},
+  }),
   "@/generated/privada/client": {},
   "@/lib/validation/punto-de-venta": load(
     "../src/lib/validation/punto-de-venta.ts",
@@ -69,13 +90,16 @@ const sales = load("../src/app/api/[farmacia]/ventas/route.ts", {
     },
   ),
 });
+function catalogRequest() {
+  return new Request("http://localhost:3000/api/privada/catalogo?sucursalId=1");
+}
 async function salesStatus(method) {
   const response = await sales[method](
     new Request("http://localhost:3000/api/privada/ventas", { method }),
   );
   return response.status;
 }
-assert.equal((await catalog.GET()).status, 401);
+assert.equal((await catalog.GET(catalogRequest())).status, 401);
 assert.equal(await salesStatus("GET"), 401);
 
 sessionUser = {
@@ -96,7 +120,7 @@ for (const pharmacy of ["privada", "asistencial"]) {
     new RegExp(`/${pharmacy}/sin-acceso`),
   );
 }
-assert.equal((await catalog.GET()).status, 403);
+assert.equal((await catalog.GET(catalogRequest())).status, 403);
 assert.equal(await salesStatus("GET"), 403);
 assert.equal(await salesStatus("POST"), 403);
 
@@ -110,7 +134,7 @@ await assert.rejects(
   requirePharmacySection("privada", "/stocks-y-lotes"),
   /sin-acceso/,
 );
-assert.equal((await catalog.GET()).status, 200);
+assert.equal((await catalog.GET(catalogRequest())).status, 200);
 assert.equal(await salesStatus("GET"), 200);
 assert.equal(await salesStatus("POST"), 400);
 

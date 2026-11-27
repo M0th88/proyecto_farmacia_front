@@ -1,46 +1,100 @@
 import Link from "next/link";
 import type { Pharmacy } from "@/lib/auth/pharmacies";
-import type { PharmacyDb } from "@/lib/db/pharmacy-db";
+import { prismaAsistencial } from "@/lib/db/prisma-asistencial";
+import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { mediosPago } from "@/lib/types/punto-de-venta";
-import { pesos } from "./format";
+import { fechaVenta, pesos } from "@/lib/validation/punto-de-venta";
 import styles from "./operaciones-recientes.module.css";
 
 const maxOperaciones = 100;
-const fechaOperacion = new Intl.DateTimeFormat("es-CL", {
-  dateStyle: "short",
-  timeStyle: "short",
-  timeZone: "America/Santiago",
-});
 
-export async function getRecentOperations(busqueda: string, db: PharmacyDb) {
+export async function getRecentOperations(
+  busqueda: string,
+  pharmacy: Pharmacy,
+) {
   const id = Number(busqueda);
-  const valida = /^\d{1,10}$/.test(busqueda) && id > 0 && id <= 2_147_483_647;
-  if (busqueda && !valida) return [];
-  return db.venta.findMany({
-    where: valida ? { id } : undefined,
+  if (
+    busqueda &&
+    (!/^\d{1,10}$/.test(busqueda) || id < 1 || id > 2_147_483_647)
+  ) {
+    return { ventas: [], busquedaValida: false };
+  }
+
+  const query = {
+    where: busqueda ? { id } : undefined,
     take: maxOperaciones,
     orderBy: [{ creadaEn: "desc" }, { id: "desc" }],
-    include: {
+    select: {
+      id: true,
+      creadaEn: true,
+      metodoPago: true,
+      total: true,
+      tipoOperacion: true,
+      estado: true,
+      usuarioId: true,
+      sucursalId: true,
+      anuladaPor: true,
+      motivoAnulacion: true,
       detalles: {
-        include: {
+        select: {
+          id: true,
+          cantidad: true,
+          nombreProducto: true,
+          ubicacionId: true,
+          subtotal: true,
           medicamento: { select: { nombre: true } },
           lote: { select: { numeroLote: true } },
         },
       },
     },
-  });
+  } as const;
+  const ventas =
+    pharmacy === "privada"
+      ? await prismaPrivada.venta.findMany({
+          ...query,
+          orderBy: [...query.orderBy],
+        })
+      : (
+          await prismaAsistencial.venta.findMany({
+            where: query.where,
+            take: query.take,
+            orderBy: [...query.orderBy],
+            include: {
+              detalles: {
+                include: {
+                  medicamento: { select: { nombre: true } },
+                  lote: { select: { numeroLote: true } },
+                },
+              },
+            },
+          })
+        ).map((v) => ({
+          ...v,
+          estado: "CONFIRMADA",
+          tipoOperacion: "VENTA",
+          usuarioId: null,
+          sucursalId: null,
+          anuladaPor: null,
+          motivoAnulacion: null,
+          detalles: v.detalles.map((d) => ({ ...d, ubicacionId: null })),
+        }));
+  return { ventas, busquedaValida: true };
 }
 
 export function OperacionesRecientes({
-  ventas,
+  resultado: { ventas, busquedaValida },
   busqueda,
   pharmacy,
 }: {
+  resultado: Awaited<ReturnType<typeof getRecentOperations>>;
   busqueda: string;
   pharmacy: Pharmacy;
-  ventas: Awaited<ReturnType<typeof getRecentOperations>>;
 }) {
-  const total = ventas.reduce((n, v) => n + Number(v.total), 0);
+  const historialHref = `/${pharmacy}/historial-y-reportes`;
+  const operacionesHref = `${historialHref}#operaciones-recientes`;
+  const total = ventas
+    .filter((v) => v.estado === "CONFIRMADA")
+    .reduce((n, v) => n + Number(v.total), 0);
   return (
     <div className={`pos-grid ${styles.operations}`} id="operaciones-recientes">
       <section className="pos-panel">
@@ -50,14 +104,12 @@ export function OperacionesRecientes({
           </h2>
           <span>{ventas.length} ventas</span>
         </div>
-        <p className={styles.description}>
-          Últimas {maxOperaciones} operaciones registradas · Registro interno,
-          no boleta tributaria.
-        </p>
-        <form
-          className="pos-filters pos-buscar-venta"
-          action={`/${pharmacy}/historial-y-reportes#operaciones-recientes`}
-        >
+        {!busqueda && (
+          <p className={styles.description}>
+            Últimas {maxOperaciones} operaciones registradas · Registro interno.
+          </p>
+        )}
+        <form className="pos-filters pos-buscar-venta" action={operacionesHref}>
           <label>
             Número de venta
             <input
@@ -68,33 +120,48 @@ export function OperacionesRecientes({
             />
           </label>
           <button type="submit">Buscar</button>
-          {busqueda && (
-            <Link
-              href={`/${pharmacy}/historial-y-reportes#operaciones-recientes`}
-            >
-              Limpiar búsqueda
-            </Link>
-          )}
+          {busqueda && <Link href={operacionesHref}>Limpiar búsqueda</Link>}
         </form>
         {ventas.length ? (
           ventas.map((v) => (
             <details className="pos-sale" key={v.id}>
               <summary>
-                <b>Venta #{v.id}</b>
-                <span>{fechaOperacion.format(v.creadaEn)}</span>
+                <b>
+                  {v.tipoOperacion} #{v.id} · {v.estado}
+                </b>
+                <span>{fechaVenta(v.creadaEn)}</span>
                 <span>{mediosPago[v.metodoPago]}</span>
                 <strong>{pesos(Number(v.total))}</strong>
               </summary>
               <div>
+                {pharmacy === "privada" && (
+                  <p>
+                    Operador #{v.usuarioId ?? "histórico"} · Sucursal #
+                    {v.sucursalId ?? "sin dato"}
+                  </p>
+                )}
+                {v.estado === "ANULADA" && (
+                  <p>
+                    Anulada por #{v.anuladaPor}: {v.motivoAnulacion}. No implica
+                    devolución física.
+                  </p>
+                )}
                 {v.detalles.map((d) => (
                   <p key={d.id}>
                     {d.cantidad} × {d.nombreProducto ?? d.medicamento.nombre} ·
                     Lote {d.lote.numeroLote} · {pesos(Number(d.subtotal))}
+                    {pharmacy === "privada" && (
+                      <>
+                        {" "}
+                        · Detalle #{d.id} · Ubicación #
+                        {d.ubicacionId ?? "histórica"}
+                      </>
+                    )}
                   </p>
                 ))}
                 <Link
                   className="pos-action-link"
-                  href={`/${pharmacy}/historial-y-reportes/${v.id}`}
+                  href={`${historialHref}/${v.id}`}
                 >
                   Ver venta e imprimir documento
                 </Link>
@@ -104,7 +171,9 @@ export function OperacionesRecientes({
         ) : (
           <p className="pos-empty" role="status">
             {busqueda
-              ? "No hay ventas que coincidan con ese número."
+              ? busquedaValida
+                ? "Venta no encontrada."
+                : "Ingresa un número de venta válido."
               : "Todavía no hay ventas registradas."}
           </p>
         )}

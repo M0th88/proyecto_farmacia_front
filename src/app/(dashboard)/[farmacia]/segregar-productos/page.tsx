@@ -1,14 +1,24 @@
+import { Suspense } from "react";
 import { requirePharmacySection } from "@/lib/auth/pharmacy-permissions";
 import {
   type PharmacyParams,
   resolvePharmacy,
 } from "@/lib/auth/pharmacy-scope";
-import { EmptyPrivateSection } from "../_components/empty-private-section";
+import { SegregarProductosTable } from "./_components/segregar-productos-table";
+import Loading from "./loading";
 
 export const instant = false;
 
-export default async function Page({ params }: PharmacyParams) {
-  const pharmacy = await resolvePharmacy(params);
-  await requirePharmacySection(pharmacy, "/segregar-productos");
-  return <EmptyPrivateSection title="Segregar Productos" />;
+async function Contenido({ params }: PharmacyParams) {
+  const farmacia = await resolvePharmacy(params);
+  await requirePharmacySection(farmacia, "/segregar-productos");
+  return <SegregarProductosTable />;
+}
+
+export default function Page(props: PharmacyParams) {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Contenido {...props} />
+    </Suspense>
+  );
 }

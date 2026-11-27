@@ -5,12 +5,18 @@ const connectionString = process.env.DATABASE_URL_PRIVADA;
 if (!connectionString) throw new Error("Falta DATABASE_URL_PRIVADA en .env.");
 
 const globalForPrisma = globalThis as unknown as {
-  prismaPrivada?: PrismaClient;
+  prismaPrivadaFefoDocumentos?: PrismaClient;
 };
+const cachedClient = globalForPrisma.prismaPrivadaFefoDocumentos;
+// During development, Fast Refresh can keep the client from before a migration.
 export const prismaPrivada =
-  globalForPrisma.prismaPrivada ??
-  new PrismaClient({
-    adapter: new PrismaPg({ connectionString, connectionTimeoutMillis: 3000 }),
-  });
+  cachedClient && typeof cachedClient.casoCuarentena?.findMany === "function"
+    ? cachedClient
+    : new PrismaClient({
+        adapter: new PrismaPg({
+          connectionString,
+          connectionTimeoutMillis: 3000,
+        }),
+      });
 if (process.env.NODE_ENV !== "production")
-  globalForPrisma.prismaPrivada = prismaPrivada;
+  globalForPrisma.prismaPrivadaFefoDocumentos = prismaPrivada;
