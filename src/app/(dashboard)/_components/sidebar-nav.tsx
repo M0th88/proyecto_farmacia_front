@@ -3,6 +3,7 @@
 import {
   ChartColumnIncreasing,
   ChevronDown,
+  HeartPulse,
   House,
   Package,
   PackageX,
@@ -26,7 +27,30 @@ const shortcuts = [
   { label: "Compras", href: "/compras", icon: ShoppingBag },
 ] as const;
 
-const groups = [
+type NavLink = {
+  label: string;
+  href: PharmacySection | "/programas";
+  solo?: Pharmacy;
+};
+type NavGroup = {
+  label: string;
+  icon: typeof House;
+  links: NavLink[];
+  solo?: Pharmacy;
+};
+
+const groups: NavGroup[] = [
+  {
+    label: "Dispensación CESFAM",
+    icon: HeartPulse,
+    solo: "asistencial",
+    links: [
+      { label: "Dispensación", href: "/dispensacion" },
+      { label: "Pacientes", href: "/pacientes" },
+      { label: "Programas de Salud", href: "/programas" },
+      { label: "Remesas CENABAST", href: "/remesas" },
+    ],
+  },
   {
     label: "Almacén",
     icon: Warehouse,
@@ -62,7 +86,7 @@ const groups = [
     links: [
       { label: "Productos y Empaques", href: "/productos-y-empaques" },
       { label: "Proveedores", href: "/proveedores" },
-      { label: "Convenios", href: "/convenios" },
+      { label: "Convenios", href: "/convenios", solo: "privada" },
       { label: "Marcas", href: "/marcas" },
     ],
   },
@@ -82,8 +106,12 @@ const groups = [
       { label: "Inventario Histórico", href: "/inventario-historico" },
       { label: "Historial y Reportes", href: "/historial-y-reportes" },
       { label: "Caja del Día", href: "/caja-del-dia" },
-      { label: "Recetas", href: "/recetas" },
-      { label: "Libro de Controlados", href: "/libro-controlados" },
+      { label: "Recetas", href: "/recetas", solo: "privada" },
+      {
+        label: "Libro de Controlados",
+        href: "/libro-controlados",
+        solo: "privada",
+      },
     ],
   },
 ] as const;
@@ -99,9 +127,11 @@ export function SidebarNav({
 }) {
   const pathname = usePathname();
   const nav = useRef<HTMLElement>(null);
-  const canOpen = ({ href }: { href: PharmacySection }) =>
-    canAccessSection(permissions, href);
+  const canOpen = ({ href, solo }: NavLink) =>
+    (!solo || solo === pharmacy) &&
+    (href === "/programas" || canAccessSection(permissions, href));
   const visibleGroups = groups
+    .filter(({ solo }) => !solo || solo === pharmacy)
     .map((group) => ({ ...group, links: group.links.filter(canOpen) }))
     .filter(({ links }) => links.length > 0);
   const isActive = (href: string) => {

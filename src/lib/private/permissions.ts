@@ -6,7 +6,7 @@ export const operationalPermissions = [
   { key: "devoluciones", label: "Registrar devoluciones" },
   {
     key: "controlados_firmar",
-    label: "Firmar y ajustar el libro de controlados (Qu?mico Farmac?utico)",
+    label: "Firmar y ajustar el libro de controlados (Químico Farmacéutico)",
   },
 ] as const;
 
@@ -73,6 +73,9 @@ export function rolePermissions(role: Role) {
 const sectionPermissions = {
   "/panel": ["inicio"],
   "/punto-de-venta": ["pos"],
+  "/dispensacion": ["pos"],
+  "/pacientes": ["pos"],
+  "/remesas": ["inventario"],
   "/productos-y-empaques": ["catalogo"],
   "/marcas": ["catalogo"],
   "/stocks-y-lotes": ["inventario"],
