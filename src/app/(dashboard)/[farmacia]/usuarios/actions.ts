@@ -40,6 +40,10 @@ export function listUsers(
 }
 export const listRoles = (pharmacy: Pharmacy) =>
   request<Role[]>(`/api/${pharmacy}/admin/roles`);
+export const listUserBranches = (pharmacy: Pharmacy) =>
+  request<{ id: number; nombre: string }[]>(
+    `/api/${pharmacy}/admin/usuarios?sucursales=1`,
+  );
 export function saveUser(
   pharmacy: Pharmacy,
   profile: Partial<UserProfile> & { id?: number },

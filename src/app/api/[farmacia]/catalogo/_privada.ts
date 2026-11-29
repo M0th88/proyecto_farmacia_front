@@ -7,6 +7,11 @@ export async function GET(request: Request) {
   const user = await currentPrivateUser();
   if (!user || !canOperate(user, "pos"))
     return Response.json({ error: "Debes iniciar sesión." }, { status: 401 });
+  if (user.rol.nombre !== "Administrador" && user.sucursalId !== branchId)
+    return Response.json(
+      { error: "No tienes acceso a esta sucursal." },
+      { status: 403 },
+    );
   try {
     const medicamentos = await prismaPrivada.medicamento.findMany({
       where: { activo: true },

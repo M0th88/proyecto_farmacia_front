@@ -1,10 +1,11 @@
 "use client";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import styles from "@/components/admin-table.module.css";
 import { DataTable } from "@/components/data-table";
 import { usePharmacy } from "@/components/pharmacy-provider";
 import type { User } from "@/lib/types/usuarios-y-roles";
-import { listUsers, usersQueryKey } from "../actions";
+import { listUserBranches, listUsers, usersQueryKey } from "../actions";
 import { createColumns } from "./columns";
 import { DeleteUserDialog } from "./delete-user-dialog";
 import { NewUserDialog } from "./new-user-dialog";
@@ -14,14 +15,28 @@ export function UsersTable({ currentUserId }: { currentUserId: number }) {
   const pharmacy = usePharmacy();
   const [viewedUser, setViewedUser] = useState<User | null>(null);
   const [deletedUser, setDeletedUser] = useState<User | null>(null);
+  const branches = useQuery({
+    queryKey: ["user-branches", pharmacy],
+    queryFn: () => listUserBranches(pharmacy),
+    enabled: pharmacy === "privada",
+  });
+  const branchNames = useMemo(
+    () =>
+      Object.fromEntries(
+        (branches.data ?? []).map((branch) => [branch.id, branch.nombre]),
+      ),
+    [branches.data],
+  );
   const columns = useMemo(
     () =>
       createColumns({
         currentUserId,
+        showBranch: pharmacy === "privada",
+        branchNames,
         onView: setViewedUser,
         onDelete: setDeletedUser,
       }),
-    [currentUserId],
+    [currentUserId, pharmacy, branchNames],
   );
   return (
     <section className={styles.page}>
@@ -37,6 +52,7 @@ export function UsersTable({ currentUserId }: { currentUserId: number }) {
       />
       <UserDetailsDialog
         user={viewedUser}
+        branchNames={branchNames}
         onClose={() => setViewedUser(null)}
       />
       <DeleteUserDialog

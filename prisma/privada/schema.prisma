@@ -43,11 +43,14 @@ model Usuario {
 
   rolId Int
   rol   Rol @relation(fields: [rolId], references: [id])
+  sucursalId Int?
+  sucursal Sucursal? @relation(fields: [sucursalId], references: [id], onDelete: SetNull)
 
   creadoEn      DateTime @default(now())
   actualizadoEn DateTime @updatedAt
 
   @@index([rolId])
+  @@index([sucursalId])
 }
 
 model CategoriaMedicamento {
@@ -311,6 +314,7 @@ model Sucursal {
   configuradaPor   Int?
   configuradaEn    DateTime?
   ubicaciones      UbicacionInventario[]
+  usuarios         Usuario[]
 }
 
 model RevisionInventario {

@@ -82,8 +82,13 @@ export async function GET(request: Request) {
   )
     return Response.json({
       sucursales: await prismaPrivada.sucursal.findMany({
+        where:
+          user.rol.nombre === "Administrador"
+            ? {}
+            : { id: user.sucursalId ?? -1 },
         orderBy: { nombre: "asc" },
       }),
+      puedeElegirSucursal: user.rol.nombre === "Administrador",
     });
   if (!canOperate(user, "inventario"))
     return Response.json(

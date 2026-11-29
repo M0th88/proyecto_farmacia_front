@@ -52,6 +52,7 @@ const userFields = {
   rut: true,
   activo: true,
   rolId: true,
+  sucursalId: true,
   rol: true,
 } as const;
 

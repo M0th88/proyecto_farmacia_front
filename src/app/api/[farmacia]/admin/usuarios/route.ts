@@ -6,6 +6,7 @@ import {
   isReservedIdentity,
 } from "@/lib/auth/identity";
 import { pharmacyRoute } from "@/lib/auth/pharmacy-route";
+import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { noAdmin, pharmacyAdmin } from "@/lib/private/admin";
 import {
   listUsersPage,
@@ -32,6 +33,15 @@ export const GET = pharmacyRoute(async (request, pharmacy, db) => {
   if (!(await pharmacyAdmin(pharmacy))) return noAdmin();
   const params = new URL(request.url).searchParams;
   try {
+    if (params.get("sucursales") === "1")
+      return Response.json(
+        pharmacy === "privada"
+          ? await prismaPrivada.sucursal.findMany({
+              orderBy: { nombre: "asc" },
+              select: { id: true, nombre: true },
+            })
+          : [],
+      );
     // El panel original sigue recibiendo el array completo sin parámetros.
     if (!params.has("page"))
       return Response.json(
@@ -72,8 +82,25 @@ export const POST = pharmacyRoute(async (request, pharmacy, db) => {
       { status: 400 },
     );
   const { password, ...profile } = parsed.data;
-  if (!(await db.rol.findUnique({ where: { id: profile.rolId } })))
+  const role = await db.rol.findUnique({ where: { id: profile.rolId } });
+  if (!role)
     return Response.json({ error: "El rol no existe." }, { status: 400 });
+  if (pharmacy === "privada" && role.nombre !== "Administrador") {
+    if (!profile.sucursalId)
+      return Response.json(
+        { error: "Selecciona la sucursal del trabajador." },
+        { status: 400 },
+      );
+    if (
+      !(await prismaPrivada.sucursal.findUnique({
+        where: { id: profile.sucursalId },
+      }))
+    )
+      return Response.json(
+        { error: "La sucursal no existe." },
+        { status: 400 },
+      );
+  }
   try {
     if (
       isReservedIdentity(profile) ||
@@ -86,6 +113,10 @@ export const POST = pharmacyRoute(async (request, pharmacy, db) => {
     const created = await db.usuario.create({
       data: {
         ...profile,
+        sucursalId:
+          pharmacy === "privada" && role.nombre !== "Administrador"
+            ? profile.sucursalId
+            : null,
         apellido: profile.apellido || null,
         telefono: profile.telefono || null,
         email: profile.email.toLowerCase(),
@@ -117,7 +148,7 @@ export const PATCH = pharmacyRoute(async (request, pharmacy, db) => {
   const { id, password, ...profile } = parsed.data;
   const target = await db.usuario.findUnique({
     where: { id },
-    select: { id: true, email: true, rut: true },
+    select: { id: true, email: true, rut: true, rolId: true, sucursalId: true },
   });
   if (!target)
     return Response.json({ error: "Perfil no encontrado." }, { status: 404 });
@@ -130,11 +161,27 @@ export const PATCH = pharmacyRoute(async (request, pharmacy, db) => {
       { error: "No puedes desactivar o quitar tu propio rol administrador." },
       { status: 400 },
     );
-  if (
-    profile.rolId !== undefined &&
-    !(await db.rol.findUnique({ where: { id: profile.rolId } }))
-  )
+  const role = await db.rol.findUnique({
+    where: { id: profile.rolId ?? target.rolId },
+  });
+  if (!role)
     return Response.json({ error: "El rol no existe." }, { status: 400 });
+  const sucursalId =
+    profile.sucursalId === undefined ? target.sucursalId : profile.sucursalId;
+  if (pharmacy === "privada" && role.nombre !== "Administrador") {
+    if (!sucursalId)
+      return Response.json(
+        { error: "Selecciona la sucursal del trabajador." },
+        { status: 400 },
+      );
+    if (
+      !(await prismaPrivada.sucursal.findUnique({ where: { id: sucursalId } }))
+    )
+      return Response.json(
+        { error: "La sucursal no existe." },
+        { status: 400 },
+      );
+  }
   try {
     const identity = changedIdentity(target, profile);
     if (
@@ -161,6 +208,10 @@ export const PATCH = pharmacyRoute(async (request, pharmacy, db) => {
       select: userSelect,
       data: {
         ...profile,
+        sucursalId:
+          pharmacy === "privada" && role.nombre !== "Administrador"
+            ? sucursalId
+            : null,
         ...(profile.email !== undefined
           ? { email: profile.email.toLowerCase() }
           : {}),

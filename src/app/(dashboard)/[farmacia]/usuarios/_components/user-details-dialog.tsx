@@ -8,9 +8,11 @@ import { formatUserDate } from "./columns";
 
 export function UserDetailsDialog({
   user,
+  branchNames,
   onClose,
 }: {
   user: User | null;
+  branchNames: Record<number, string>;
   onClose: () => void;
 }) {
   const pharmacy = usePharmacy();
@@ -34,6 +36,17 @@ export function UserDetailsDialog({
               Correo: user.email,
               Teléfono: user.telefono || "—",
               Rol: user.rol.nombre,
+              ...(pharmacy === "privada"
+                ? {
+                    Sucursal:
+                      user.rol.nombre === "Administrador"
+                        ? "Todas"
+                        : user.sucursalId
+                          ? (branchNames[user.sucursalId] ??
+                            `#${user.sucursalId}`)
+                          : "Sin asignar",
+                  }
+                : {}),
               Estado: user.activo ? "Activo" : "Inactivo",
               Creado: formatUserDate(user.creadoEn),
               Actualizado: formatUserDate(user.actualizadoEn),

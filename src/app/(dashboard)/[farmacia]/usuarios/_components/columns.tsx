@@ -13,10 +13,14 @@ export const formatUserDate = (value: string) =>
   }).format(new Date(value));
 export function createColumns({
   currentUserId,
+  showBranch,
+  branchNames,
   onView,
   onDelete,
 }: {
   currentUserId: number;
+  showBranch: boolean;
+  branchNames: Record<number, string>;
   onView: (user: User) => void;
   onDelete: (user: User) => void;
 }): ColumnDef<User>[] {
@@ -50,6 +54,21 @@ export function createColumns({
         </span>
       ),
     },
+    ...(showBranch
+      ? [
+          {
+            id: "sucursal",
+            header: "Sucursal",
+            size: 180,
+            accessorFn: (user) =>
+              user.rol.nombre === "Administrador"
+                ? "Todas"
+                : user.sucursalId
+                  ? (branchNames[user.sucursalId] ?? `#${user.sucursalId}`)
+                  : "Sin asignar",
+          } satisfies ColumnDef<User>,
+        ]
+      : []),
     { accessorKey: "email", header: "Correo", size: 250 },
     { accessorKey: "rut", header: "RUT", size: 150 },
     {

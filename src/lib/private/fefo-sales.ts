@@ -25,13 +25,22 @@ import {
   recetaRequerida,
 } from "@/lib/validation/recetas";
 
-type User = { id: number; rol: { nombre: string; permisos: string[] } };
+type User = {
+  id: number;
+  sucursalId: number | null;
+  rol: { nombre: string; permisos: string[] };
+};
 type Tx = Prisma.TransactionClient;
 async function plan(
   tx: Tx,
   input: z.infer<typeof preparationSchema>,
   user: User,
 ): Promise<FefoPlan> {
+  if (
+    user.rol.nombre !== "Administrador" &&
+    user.sucursalId !== input.sucursalId
+  )
+    throw new Error("No tienes acceso a esta sucursal.");
   if (
     new Set(input.items.map((item) => item.medicamentoId)).size !==
     input.items.length
@@ -108,6 +117,11 @@ export async function confirmSale(
   input: z.infer<typeof saleSchema>,
   user: User,
 ) {
+  if (
+    user.rol.nombre !== "Administrador" &&
+    user.sucursalId !== input.sucursalId
+  )
+    throw new Error("No tienes acceso a esta sucursal.");
   return prismaPrivada.$transaction(
     async (tx) => {
       const repeated = await tx.venta.findUnique({

@@ -1,5 +1,16 @@
 "use client";
-import { FileText, Printer, X } from "lucide-react";
+import {
+  ArrowRight,
+  Barcode,
+  FileText,
+  History,
+  Package,
+  Printer,
+  RefreshCw,
+  ShoppingBag,
+  Wallet,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LoadingLines } from "@/components/section-loading";
@@ -33,6 +44,7 @@ import {
 import { ClientesPendientes } from "./clientes-pendientes";
 import { type ConvenioAplicado, ConvenioCliente } from "./convenio-cliente";
 import { FefoConfirmation } from "./fefo-confirmation";
+import styles from "./punto-de-venta.module.css";
 import {
   type RecetaBorrador,
   RecetaForm,
@@ -59,6 +71,7 @@ export function PuntoDeVentaPrivada({
   const puedeVerStock = permissions.includes("inventario");
   const puedeVerCaja = permissions.includes("caja");
   const [branch, setBranch] = useState(0);
+  const [puedeElegirSucursal, setPuedeElegirSucursal] = useState(false);
   const [branches, setBranches] = useState<{ id: number; nombre: string }[]>(
     [],
   );
@@ -120,10 +133,14 @@ export function PuntoDeVentaPrivada({
     })
       .then(async (r) => {
         if (!r.ok) throw new Error("No se pudieron cargar las sucursales.");
-        return (await r.json()) as { sucursales: typeof branches };
+        return (await r.json()) as {
+          sucursales: typeof branches;
+          puedeElegirSucursal: boolean;
+        };
       })
-      .then(({ sucursales }) => {
+      .then(({ sucursales, puedeElegirSucursal }) => {
         if (controller.signal.aborted) return;
+        setPuedeElegirSucursal(puedeElegirSucursal);
         setBranches(sucursales);
         if (sucursales.length === 1) {
           setCargando(true);
@@ -299,23 +316,35 @@ export function PuntoDeVentaPrivada({
     );
   }
   return (
-    <section className="pos-shell">
+    <section className={`pos-shell ${styles.workspace}`}>
       <header className="pos-header">
         <div>
-          <h1>POS</h1>
+          <div className={styles.heading}>
+            <div className={styles.brandIcon}>
+              <Barcode size={28} aria-hidden="true" />
+            </div>
+            <div>
+              <small className={styles.eyebrow}>PUNTO DE VENTA</small>
+              <h1>POS</h1>
+            </div>
+          </div>
           <span>Escanea, prepara el pedido y registra el cobro.</span>
           {(puedeVerHistorial || puedeVerStock || puedeVerCaja) && (
             <nav className="pos-accesos" aria-label="Accesos del POS">
               {puedeVerHistorial && (
                 <Link href="/privada/historial-y-reportes#operaciones-recientes">
-                  Historial de ventas
+                  <History size={18} aria-hidden="true" /> Historial de ventas
                 </Link>
               )}
               {puedeVerStock && (
-                <Link href="/privada/stocks-y-lotes">Stocks y Lotes</Link>
+                <Link href="/privada/stocks-y-lotes">
+                  <Package size={18} aria-hidden="true" /> Stocks y Lotes
+                </Link>
               )}
               {puedeVerCaja && (
-                <Link href="/privada/caja-del-dia">Caja del Día</Link>
+                <Link href="/privada/caja-del-dia">
+                  <Wallet size={18} aria-hidden="true" /> Caja del Día
+                </Link>
               )}
             </nav>
           )}
@@ -324,7 +353,7 @@ export function PuntoDeVentaPrivada({
           disabled={!branch || cargando || bloqueado}
           onClick={() => void cargar()}
         >
-          Actualizar catálogo
+          <RefreshCw size={16} aria-hidden="true" /> Actualizar catálogo
         </button>
       </header>
 
@@ -375,7 +404,9 @@ export function PuntoDeVentaPrivada({
         Sucursal que entrega
         <select
           value={branch}
-          disabled={bloqueado || cargando || cargandoSucursales}
+          disabled={
+            bloqueado || cargando || cargandoSucursales || !puedeElegirSucursal
+          }
           onChange={(e) => {
             const id = Number(e.target.value);
             setCargando(id > 0);
@@ -404,6 +435,7 @@ export function PuntoDeVentaPrivada({
         <section className="pos-panel">
           <div className="pos-title">
             <div>
+              <small>01 · CATÁLOGO</small>
               <h2>Medicamentos</h2>
             </div>
             <span>{productos.length} productos</span>
@@ -427,7 +459,7 @@ export function PuntoDeVentaPrivada({
               disabled={bloqueado || cargando || !branch}
               onClick={escanear}
             >
-              Agregar código
+              <Barcode size={18} aria-hidden="true" /> Agregar código
             </button>
             <label>
               Buscar producto
@@ -484,7 +516,7 @@ export function PuntoDeVentaPrivada({
                       }
                       onClick={() => agregar(p)}
                     >
-                      Agregar +
+                      Agregar <ArrowRight size={15} aria-hidden="true" />
                     </button>
                   </div>
                 </article>
@@ -497,6 +529,7 @@ export function PuntoDeVentaPrivada({
         <aside className="pos-panel pos-checkout">
           <div className="pos-title">
             <div>
+              <small>02 · TU PEDIDO</small>
               <h2>Venta actual</h2>
             </div>
             <span>{items.reduce((n, i) => n + i.cantidad, 0)} unidades</span>
@@ -571,6 +604,8 @@ export function PuntoDeVentaPrivada({
               ))
             ) : (
               <p className="pos-empty">
+                <ShoppingBag size={30} strokeWidth={1.5} aria-hidden="true" />
+                <strong>Tu próxima venta empieza aquí</strong>
                 Escanea un código o agrega un medicamento al carrito.
               </p>
             )}

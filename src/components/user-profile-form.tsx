@@ -1,12 +1,13 @@
 "use client";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import {
+  listUserBranches,
   rolesQueryKey,
   saveOwnProfile,
   saveUser,
@@ -49,6 +50,11 @@ export function UserProfileForm({
   const queryClient = useQueryClient();
   const router = useRouter();
   const self = user?.id === currentUserId;
+  const branches = useQuery({
+    queryKey: ["user-branches", pharmacy],
+    queryFn: () => listUserBranches(pharmacy),
+    enabled: pharmacy === "privada" && !selfService,
+  });
   const mobilePhone =
     !user?.telefono || /^(?:\+?56)?9\d{8}$/.test(normalizePhone(user.telefono));
   const form = useForm<UserProfile>({
@@ -61,6 +67,7 @@ export function UserProfileForm({
       email: user?.email ?? "",
       telefono: user?.telefono ?? "",
       rolId: user?.rolId ?? roles[0]?.id ?? 0,
+      sucursalId: user?.sucursalId ?? null,
       activo: user?.activo ?? true,
       password: "",
     },
@@ -93,6 +100,7 @@ export function UserProfileForm({
         email: updated.email,
         telefono: updated.telefono ?? "",
         rolId: updated.rolId,
+        sucursalId: updated.sucursalId,
         activo: updated.activo,
         password: "",
       });
@@ -106,8 +114,24 @@ export function UserProfileForm({
     },
   });
   const submit = form.handleSubmit((values) => {
+    const role = roles.find((item) => item.id === values.rolId);
+    if (
+      pharmacy === "privada" &&
+      !selfService &&
+      role?.nombre !== "Administrador" &&
+      !values.sucursalId
+    ) {
+      form.setError("sucursalId", {
+        message: "Selecciona la sucursal del trabajador.",
+      });
+      return;
+    }
     mutation.mutate(values);
   });
+  const roleId = useWatch({ control: form.control, name: "rolId" });
+  const selectedRole = roles.find((role) => role.id === roleId);
+  const needsBranch =
+    pharmacy === "privada" && selectedRole?.nombre !== "Administrador";
   const fields = [
     {
       name: "nombre",
@@ -261,6 +285,50 @@ export function UserProfileForm({
             </span>
           )}
         </label>
+        {pharmacy === "privada" && !selfService && (
+          <label className={styles.field} htmlFor={`${id}-sucursal`}>
+            Sucursal de trabajo
+            {self ? (
+              <input
+                id={`${id}-sucursal`}
+                value="Acceso a todas las sucursales"
+                readOnly
+              />
+            ) : (
+              <select
+                id={`${id}-sucursal`}
+                {...form.register("sucursalId", {
+                  setValueAs: (value) => (value ? Number(value) : null),
+                })}
+                disabled={
+                  mutation.isPending || branches.isPending || !needsBranch
+                }
+                required={needsBranch}
+              >
+                <option value="">
+                  {needsBranch
+                    ? "Selecciona una sucursal"
+                    : "Todas las sucursales"}
+                </option>
+                {branches.data?.map((branch) => (
+                  <option key={branch.id} value={branch.id}>
+                    {branch.nombre}
+                  </option>
+                ))}
+              </select>
+            )}
+            {branches.isError && (
+              <span className={styles.error}>
+                No se pudieron cargar las sucursales.
+              </span>
+            )}
+            {form.formState.errors.sucursalId && (
+              <span className={styles.error}>
+                {form.formState.errors.sucursalId.message}
+              </span>
+            )}
+          </label>
+        )}
         <div className={styles.field}>
           <label htmlFor={`${id}-password`}>
             {user ? "Nueva contraseña" : "Contraseña inicial"}

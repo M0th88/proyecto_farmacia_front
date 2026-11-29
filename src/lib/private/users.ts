@@ -16,6 +16,7 @@ export const userSelect = {
   email: true,
   activo: true,
   rolId: true,
+  sucursalId: true,
   rol: { select: { nombre: true } },
   creadoEn: true,
   actualizadoEn: true,

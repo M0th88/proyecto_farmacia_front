@@ -1,0 +1,592 @@
+%PDF-1.3
+%ºß¬à
+3 0 obj
+<</Type /Page
+/Parent 1 0 R
+/Resources 2 0 R
+/MediaBox [0 0 595.2799999999999727 841.8899999999999864]
+/Contents 4 0 R
+>>
+endobj
+4 0 obj
+<<
+/Length 2709
+>>
+stream
+0.5670000000000001 w
+0 G
+BT
+/F2 12 Tf
+13.7999999999999989 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 776.69314960629913 Td
+(PROYECTO FARMACIA  /  FUNCIONES PENDIENTES) Tj
+ET
+BT
+/F2 25 Tf
+28.7499999999999964 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 722.8348818897637784 Td
+(Farmacia privada) Tj
+ET
+BT
+/F2 14 Tf
+16.0999999999999979 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 668.9766141732283131 Td
+(Recetas y controlados) Tj
+ET
+BT
+/F1 11 Tf
+12.6499999999999986 TL
+0.149 0.212 0.208 rg
+51.0236220472441033 646.2994488188976447 Td
+(Validar y archivar la receta. Completar el libro existente con correcciones justificadas, pérdidas,) Tj
+T* (destrucción y preparación de reportes SCEP.) Tj
+ET
+BT
+/F2 14 Tf
+16.0999999999999979 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 583.9372440944881646 Td
+(Devoluciones de clientes) Tj
+ET
+BT
+/F1 11 Tf
+12.6499999999999986 TL
+0.149 0.212 0.208 rg
+51.0236220472441033 561.2600787401574962 Td
+(Vincular la devolución con la venta y el lote. Registrar el motivo, el reembolso y el destino del) Tj
+T* (producto tras la evaluación sanitaria.) Tj
+ET
+BT
+/F2 14 Tf
+16.0999999999999979 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 498.8978740157479592 Td
+(Clientes y convenios) Tj
+ET
+BT
+/F1 11 Tf
+12.6499999999999986 TL
+0.149 0.212 0.208 rg
+51.0236220472441033 476.2207086614172908 Td
+(Habilitar la ficha del cliente y su historial. Aplicar vigencias, topes y copagos de convenios reales, y) Tj
+T* (conciliar los cobros.) Tj
+ET
+BT
+/F2 14 Tf
+16.0999999999999979 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 413.8585039370078107 Td
+(Precios y bioequivalentes) Tj
+ET
+BT
+/F1 11 Tf
+12.6499999999999986 TL
+0.149 0.212 0.208 rg
+51.0236220472441033 391.1813385826770855 Td
+(Publicar la lista vigente por sucursal y registrar la alternativa ofrecida y la decisión del paciente.) Tj
+ET
+BT
+/F2 14 Tf
+16.0999999999999979 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 342.9923622047243725 Td
+(Transferencias entre sucursales) Tj
+ET
+BT
+/F1 11 Tf
+12.6499999999999986 TL
+0.149 0.212 0.208 rg
+51.0236220472441033 320.3151968503935905 Td
+(Registrar despacho, stock en tránsito, recepción y diferencias para saber dónde está cada unidad.) Tj
+ET
+BT
+/F2 14 Tf
+16.0999999999999979 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 272.1262204724408775 Td
+(Fraccionamiento) Tj
+ET
+BT
+/F1 11 Tf
+12.6499999999999986 TL
+0.149 0.212 0.208 rg
+51.0236220472441033 249.4490551181102092 Td
+(Vincular cada etiqueta con el lote original, las unidades fraccionadas, la fecha y el responsable.) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 39.6852755905511003 Td
+(Diagnóstico funcional   |   Noviembre de 2026) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0.059 0.353 0.29 rg
+515.9055118110236435 39.6852755905511003 Td
+(1/3) Tj
+ET
+endstream
+endobj
+5 0 obj
+<</Type /Page
+/Parent 1 0 R
+/Resources 2 0 R
+/MediaBox [0 0 595.2799999999999727 841.8899999999999864]
+/Contents 6 0 R
+>>
+endobj
+6 0 obj
+<<
+/Length 2846
+>>
+stream
+0.5670000000000001 w
+0 G
+BT
+/F2 12 Tf
+13.7999999999999989 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 776.69314960629913 Td
+(PROYECTO FARMACIA  /  FUNCIONES PENDIENTES) Tj
+ET
+BT
+/F2 25 Tf
+28.7499999999999964 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 722.8348818897637784 Td
+(Farmacia asistencial) Tj
+ET
+BT
+/F2 14 Tf
+16.0999999999999979 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 668.9766141732283131 Td
+(Validación de la dispensación) Tj
+ET
+BT
+/F1 11 Tf
+12.6499999999999986 TL
+0.149 0.212 0.208 rg
+51.0236220472441033 646.2994488188976447 Td
+(Consultar receta, alergias y tratamientos activos. Registrar dosis, frecuencia, duración y la) Tj
+T* (intervención del químico farmacéutico.) Tj
+ET
+BT
+/F2 14 Tf
+16.0999999999999979 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 583.9372440944881646 Td
+(Entregas parciales y seguimiento) Tj
+ET
+BT
+/F1 11 Tf
+12.6499999999999986 TL
+0.149 0.212 0.208 rg
+51.0236220472441033 561.2600787401574962 Td
+(Guardar cuánto se entregó, cuánto queda pendiente y cuándo corresponde el próximo retiro.) Tj
+T* (Identificar retiros atrasados.) Tj
+ET
+BT
+/F2 14 Tf
+16.0999999999999979 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 498.8978740157479592 Td
+(Abastecimiento y CENABAST) Tj
+ET
+BT
+/F1 11 Tf
+12.6499999999999986 TL
+0.149 0.212 0.208 rg
+51.0236220472441033 476.2207086614172908 Td
+(Ampliar la recepción de remesas con programación de demanda, pedidos, faltantes y reclamos.) Tj
+T* (Definir mínimos y alertas para medicamentos críticos.) Tj
+ET
+BT
+/F2 14 Tf
+16.0999999999999979 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 413.8585039370078107 Td
+(Retiros sanitarios) Tj
+ET
+BT
+/F1 11 Tf
+12.6499999999999986 TL
+0.149 0.212 0.208 rg
+51.0236220472441033 391.1813385826770855 Td
+(Localizar las existencias y los pacientes que recibieron un lote afectado. Registrar inmovilización,) Tj
+T* (contacto y recuperación.) Tj
+ET
+BT
+/F2 14 Tf
+16.0999999999999979 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 328.8191338582676053 Td
+(Medicamentos controlados) Tj
+ET
+BT
+/F1 11 Tf
+12.6499999999999986 TL
+0.149 0.212 0.208 rg
+51.0236220472441033 306.1419685039369369 Td
+(Habilitar el libro asistencial con entradas, dispensaciones, saldos por producto, ajustes justificados) Tj
+T* (y reportes revisables.) Tj
+ET
+BT
+/F2 14 Tf
+16.0999999999999979 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 243.7797637795274568 Td
+(Ficha clínica e informes de red) Tj
+ET
+BT
+/F1 11 Tf
+12.6499999999999986 TL
+0.149 0.212 0.208 rg
+51.0236220472441033 221.1025984251967884 Td
+(Vincular la dispensación con la prescripción clínica y preparar exportaciones REM/REMASEP o) Tj
+T* (GES según lo solicitado por el servicio de salud.) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 39.6852755905511003 Td
+(Diagnóstico funcional   |   Noviembre de 2026) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0.059 0.353 0.29 rg
+515.9055118110236435 39.6852755905511003 Td
+(2/3) Tj
+ET
+endstream
+endobj
+7 0 obj
+<</Type /Page
+/Parent 1 0 R
+/Resources 2 0 R
+/MediaBox [0 0 595.2799999999999727 841.8899999999999864]
+/Contents 8 0 R
+>>
+endobj
+8 0 obj
+<<
+/Length 2050
+>>
+stream
+0.5670000000000001 w
+0 G
+BT
+/F2 12 Tf
+13.7999999999999989 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 776.69314960629913 Td
+(PROYECTO FARMACIA  /  FUNCIONES PENDIENTES) Tj
+ET
+BT
+/F2 25 Tf
+28.7499999999999964 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 722.8348818897637784 Td
+(Ambas farmacias) Tj
+ET
+BT
+/F2 14 Tf
+16.0999999999999979 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 668.9766141732283131 Td
+(Cadena de frío) Tj
+ET
+BT
+/F1 11 Tf
+12.6499999999999986 TL
+0.149 0.212 0.208 rg
+51.0236220472441033 646.2994488188976447 Td
+(Registrar temperaturas y equipos. Ante una desviación, identificar los lotes afectados,) Tj
+T* (inmovilizarlos y documentar la decisión del químico farmacéutico.) Tj
+ET
+BT
+/F2 14 Tf
+16.0999999999999979 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 583.9372440944881646 Td
+(Farmacovigilancia) Tj
+ET
+BT
+/F1 11 Tf
+12.6499999999999986 TL
+0.149 0.212 0.208 rg
+51.0236220472441033 561.2600787401574962 Td
+(Registrar sospechas de reacciones adversas, vincular paciente, medicamento y lote, y dar) Tj
+T* (seguimiento a la notificación al ISP.) Tj
+ET
+BT
+/F2 14 Tf
+16.0999999999999979 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 498.8978740157479592 Td
+(Auditoría y accesos) Tj
+ET
+BT
+/F1 11 Tf
+12.6499999999999986 TL
+0.149 0.212 0.208 rg
+51.0236220472441033 476.2207086614172908 Td
+(Registrar quién consultó o modificó información sensible, qué cambió y por qué. Reforzar las) Tj
+T* (cuentas críticas con un segundo factor.) Tj
+ET
+BT
+/F2 14 Tf
+16.0999999999999979 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 413.8585039370078107 Td
+(Respaldo y continuidad) Tj
+ET
+BT
+/F1 11 Tf
+12.6499999999999986 TL
+0.149 0.212 0.208 rg
+51.0236220472441033 391.1813385826770855 Td
+(Automatizar copias de seguridad, probar su restauración y definir cómo conciliar las operaciones) Tj
+T* (registradas durante una caída.) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0.059 0.353 0.29 rg
+51.0236220472441033 39.6852755905511003 Td
+(Diagnóstico funcional   |   Noviembre de 2026) Tj
+ET
+BT
+/F1 10 Tf
+11.5 TL
+0.059 0.353 0.29 rg
+515.9055118110236435 39.6852755905511003 Td
+(3/3) Tj
+ET
+endstream
+endobj
+1 0 obj
+<</Type /Pages
+/Kids [3 0 R 5 0 R 7 0 R ]
+/Count 3
+>>
+endobj
+9 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+10 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+11 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-Oblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+12 0 obj
+<<
+/Type /Font
+/BaseFont /Helvetica-BoldOblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+13 0 obj
+<<
+/Type /Font
+/BaseFont /Courier
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+14 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+15 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-Oblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+16 0 obj
+<<
+/Type /Font
+/BaseFont /Courier-BoldOblique
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+17 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Roman
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+18 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Bold
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+19 0 obj
+<<
+/Type /Font
+/BaseFont /Times-Italic
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+20 0 obj
+<<
+/Type /Font
+/BaseFont /Times-BoldItalic
+/Subtype /Type1
+/Encoding /WinAnsiEncoding
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+21 0 obj
+<<
+/Type /Font
+/BaseFont /ZapfDingbats
+/Subtype /Type1
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+22 0 obj
+<<
+/Type /Font
+/BaseFont /Symbol
+/Subtype /Type1
+/FirstChar 32
+/LastChar 255
+>>
+endobj
+2 0 obj
+<<
+/ProcSet [/PDF /Text /ImageB /ImageC /ImageI]
+/Font <<
+/F1 9 0 R
+/F2 10 0 R
+/F3 11 0 R
+/F4 12 0 R
+/F5 13 0 R
+/F6 14 0 R
+/F7 15 0 R
+/F8 16 0 R
+/F9 17 0 R
+/F10 18 0 R
+/F11 19 0 R
+/F12 20 0 R
+/F13 21 0 R
+/F14 22 0 R
+>>
+/XObject <<
+>>
+>>
+endobj
+23 0 obj
+<<
+/Producer (jsPDF 4.2.1)
+/CreationDate (D:20261129170109-03'00')
+>>
+endobj
+24 0 obj
+<<
+/Type /Catalog
+/Pages 1 0 R
+/OpenAction [3 0 R /FitH null]
+/PageLayout /OneColumn
+>>
+endobj
+xref
+0 25
+0000000000 65535 f 
+0000008187 00000 n 
+0000010020 00000 n 
+0000000015 00000 n 
+0000000152 00000 n 
+0000002913 00000 n 
+0000003050 00000 n 
+0000005948 00000 n 
+0000006085 00000 n 
+0000008256 00000 n 
+0000008381 00000 n 
+0000008512 00000 n 
+0000008646 00000 n 
+0000008784 00000 n 
+0000008908 00000 n 
+0000009037 00000 n 
+0000009169 00000 n 
+0000009305 00000 n 
+0000009433 00000 n 
+0000009560 00000 n 
+0000009689 00000 n 
+0000009822 00000 n 
+0000009924 00000 n 
+0000010272 00000 n 
+0000010358 00000 n 
+trailer
+<<
+/Size 25
+/Root 24 0 R
+/Info 23 0 R
+/ID [ <9467A88C828B4FDD5DD2359E84954E1B> <9467A88C828B4FDD5DD2359E84954E1B> ]
+>>
+startxref
+10462
+%%EOF

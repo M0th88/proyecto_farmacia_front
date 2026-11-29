@@ -43,6 +43,7 @@ model Usuario {
 
   rolId Int
   rol   Rol @relation(fields: [rolId], references: [id])
+  sucursalId Int?
 
   creadoEn      DateTime @default(now())
   actualizadoEn DateTime @updatedAt

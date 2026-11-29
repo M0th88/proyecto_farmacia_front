@@ -1,5 +1,16 @@
 "use client";
-import { FileText, Printer, X } from "lucide-react";
+import {
+  ArrowRight,
+  Barcode,
+  FileText,
+  History,
+  Package,
+  Printer,
+  RefreshCw,
+  ShoppingBag,
+  Wallet,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePharmacy } from "@/components/pharmacy-provider";
@@ -22,6 +33,8 @@ import {
   tasaIva,
 } from "@/lib/validation/punto-de-venta";
 import { ClientesPendientes } from "./clientes-pendientes";
+
+import styles from "./punto-de-venta.module.css";
 
 const facturacionVacia: Facturacion = {
   rut: "",
@@ -287,10 +300,18 @@ export function PuntoDeVenta({
     }
   }
   return (
-    <section className="pos-shell">
+    <section className={`pos-shell ${styles.workspace}`}>
       <header className="pos-header">
         <div>
-          <h1>POS</h1>
+          <div className={styles.heading}>
+            <div className={styles.brandIcon}>
+              <Barcode size={28} aria-hidden="true" />
+            </div>
+            <div>
+              <small className={styles.eyebrow}>PUNTO DE VENTA</small>
+              <h1>POS</h1>
+            </div>
+          </div>
           <span>Escanea, prepara el pedido y registra el cobro.</span>
           {(puedeVerHistorial || puedeVerStock || puedeVerCaja) && (
             <nav className="pos-accesos" aria-label="Accesos del POS">
@@ -298,20 +319,24 @@ export function PuntoDeVenta({
                 <Link
                   href={`/${pharmacy}/historial-y-reportes#operaciones-recientes`}
                 >
-                  Historial de ventas
+                  <History size={18} aria-hidden="true" /> Historial de ventas
                 </Link>
               )}
               {puedeVerStock && (
-                <Link href={`/${pharmacy}/stocks-y-lotes`}>Stock y lotes</Link>
+                <Link href={`/${pharmacy}/stocks-y-lotes`}>
+                  <Package size={18} aria-hidden="true" /> Stock y lotes
+                </Link>
               )}
               {puedeVerCaja && (
-                <Link href={`/${pharmacy}/caja-del-dia`}>Caja</Link>
+                <Link href={`/${pharmacy}/caja-del-dia`}>
+                  <Wallet size={18} aria-hidden="true" /> Caja del Día
+                </Link>
               )}
             </nav>
           )}
         </div>
         <button disabled={cargando || bloqueado} onClick={() => void cargar()}>
-          Actualizar catálogo
+          <RefreshCw size={16} aria-hidden="true" /> Actualizar catálogo
         </button>
       </header>
 
@@ -371,6 +396,7 @@ export function PuntoDeVenta({
         <section className="pos-panel">
           <div className="pos-title">
             <div>
+              <small>01 · CATÁLOGO</small>
               <h2>Medicamentos</h2>
             </div>
             <span>{productos.length} productos</span>
@@ -391,7 +417,7 @@ export function PuntoDeVenta({
               />
             </label>
             <button disabled={bloqueado || cargando} onClick={escanear}>
-              Agregar código
+              <Barcode size={18} aria-hidden="true" /> Agregar código
             </button>
             <label>
               Buscar producto
@@ -443,7 +469,7 @@ export function PuntoDeVenta({
                       }
                       onClick={() => agregar(p)}
                     >
-                      Agregar +
+                      Agregar <ArrowRight size={15} aria-hidden="true" />
                     </button>
                   </div>
                 </article>
@@ -456,6 +482,7 @@ export function PuntoDeVenta({
         <aside className="pos-panel pos-checkout">
           <div className="pos-title">
             <div>
+              <small>02 · TU PEDIDO</small>
               <h2>Venta actual</h2>
             </div>
             <span>{items.reduce((n, i) => n + i.cantidad, 0)} unidades</span>
@@ -528,6 +555,8 @@ export function PuntoDeVenta({
               ))
             ) : (
               <p className="pos-empty">
+                <ShoppingBag size={30} strokeWidth={1.5} aria-hidden="true" />
+                <strong>Tu próxima venta empieza aquí</strong>
                 Escanea un código o agrega un medicamento al carrito.
               </p>
             )}

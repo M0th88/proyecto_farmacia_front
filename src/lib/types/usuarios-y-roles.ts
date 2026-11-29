@@ -24,6 +24,7 @@ export type User = {
   email: string;
   activo: boolean;
   rolId: number;
+  sucursalId: number | null;
   rol: { nombre: string };
   creadoEn: string;
   actualizadoEn: string;
@@ -58,6 +59,7 @@ export const userProfileSchema = z.object({
           : `+56${phone}`;
     }),
   rolId: z.number().int().positive("Selecciona un rol."),
+  sucursalId: z.number().int().positive().nullable().optional(),
   activo: z.boolean(),
   password: z.string().superRefine((value, context) => {
     if (!value) return;
