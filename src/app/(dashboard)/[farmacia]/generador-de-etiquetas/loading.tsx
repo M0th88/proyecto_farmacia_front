@@ -3,7 +3,7 @@ import { EtiquetasLoading } from "./_components/etiquetas-loading";
 
 export default function Loading() {
   return (
-    <SectionLoading title="Etiquetas de productos">
+    <SectionLoading title="Generador de etiquetas">
       <EtiquetasLoading />
     </SectionLoading>
   );

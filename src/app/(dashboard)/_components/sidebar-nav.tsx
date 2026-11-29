@@ -56,6 +56,10 @@ const groups: NavGroup[] = [
     icon: Warehouse,
     links: [
       { label: "Stocks y Lotes", href: "/stocks-y-lotes" },
+      {
+        label: "Generador de etiquetas",
+        href: "/generador-de-etiquetas",
+      },
       { label: "Otros Productos", href: "/otros-productos" },
       { label: "Sucursales", href: "/sucursales" },
       { label: "Ubicaciones", href: "/ubicaciones" },

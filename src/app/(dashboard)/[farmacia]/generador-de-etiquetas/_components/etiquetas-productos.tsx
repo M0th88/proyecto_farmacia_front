@@ -14,7 +14,7 @@ import {
   getProductLabel,
   listProducts,
   productsQueryKey,
-} from "../../actions";
+} from "../../productos-y-empaques/actions";
 import { codificarEtiqueta } from "./codigo-etiqueta";
 import styles from "./etiquetas-productos.module.css";
 

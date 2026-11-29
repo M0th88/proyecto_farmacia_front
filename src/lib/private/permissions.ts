@@ -77,6 +77,7 @@ const sectionPermissions = {
   "/pacientes": ["pos"],
   "/remesas": ["inventario"],
   "/productos-y-empaques": ["catalogo"],
+  "/generador-de-etiquetas": ["catalogo"],
   "/marcas": ["catalogo"],
   "/stocks-y-lotes": ["inventario"],
   "/otros-productos": ["inventario"],

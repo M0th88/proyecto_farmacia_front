@@ -120,6 +120,7 @@ El lateral abre sus grupos por defecto. Cada grupo se puede plegar y el enlace d
 | Acceso directo | Panel | `/privada/panel` |
 | Acceso directo | Compras | `/privada/compras` |
 | Almacén | Stocks y Lotes | `/privada/stocks-y-lotes` |
+| Almacén | Generador de etiquetas | `/privada/generador-de-etiquetas` |
 | Almacén | Otros Productos | `/privada/otros-productos` |
 | Almacén | Ubicaciones | `/privada/ubicaciones` |
 | Almacén | Cuarentena Sanitaria | `/privada/cuarentena-sanitaria` |
@@ -139,7 +140,6 @@ El lateral abre sus grupos por defecto. Cada grupo se puede plegar y el enlace d
 | Reportes Generales | Historial y Reportes | `/privada/historial-y-reportes` |
 | Reportes Generales | Caja del Día | `/privada/caja-del-dia` |
 | Navbar | POS | `/privada/punto-de-venta` |
-| Productos y Empaques | Etiquetas de productos | `/privada/productos-y-empaques/etiquetas` |
 | Historial y Reportes | Documento de venta | `/privada/historial-y-reportes/<número de venta>` |
 
 `/privada` abre el Panel. `historial`, `reportes`, `ventas` e `indicadores` redirigen a Historial y Reportes. `caja`, `productos`, `stock-y-lotes` y sus demás alias conservan el acceso mediante las redirecciones de `next.config.ts`. Las API conservan sus URLs y las claves de permisos conservan sus valores para mantener la compatibilidad con las integraciones y roles guardados.
@@ -233,9 +233,9 @@ La apertura, los movimientos, el cierre de caja, el directorio de clientes, las 
 La base privada requiere las migraciones de FEFO y documentos POS. Aplica `npm run prisma:deploy:privada` y regenera el cliente con `npm run prisma:generate:privada`. El orden de actualización para bases existentes está documentado en [FEFO](docs/FEFO.md).
 
 
-### Etiquetas de productos
+### Generador de etiquetas
 
-En Productos y Empaques, abre **Generador de etiquetas** o elige **Etiqueta de código de barras** desde las acciones de un artículo. Para vender unidades de un envase por separado, usa una ficha con el precio y stock de la unidad. **Generar y guardar código** asigna un código interno Code 128 al producto sin código. El POS lo reconoce a través del campo de código de barras habitual. Los códigos ya guardados se conservan.
+En Almacén, abre **Generador de etiquetas** o elige **Etiqueta de código de barras** desde las acciones de un artículo en Productos y Empaques. Para vender unidades de un envase por separado, usa una ficha con el precio y stock de la unidad. **Generar y guardar código** asigna un código interno Code 128 al producto sin código. El POS lo reconoce a través del campo de código de barras habitual. Los códigos ya guardados se conservan.
 
 La pantalla permite seleccionar varios productos, asociar lote y ubicación existentes, completar datos opcionales del envase y elegir copias y orientación por fila. **Imprimir** abre el diálogo del navegador con las etiquetas preparadas.
 

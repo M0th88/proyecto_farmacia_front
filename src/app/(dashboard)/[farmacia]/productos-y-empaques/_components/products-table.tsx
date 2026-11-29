@@ -166,7 +166,7 @@ export function ProductsTable({
           onDelete={() => setDeleted(row.original)}
           onLabel={() =>
             router.push(
-              `/${pharmacy}/productos-y-empaques/etiquetas?producto=${row.original.id}`,
+              `/${pharmacy}/generador-de-etiquetas?producto=${row.original.id}`,
             )
           }
         />
@@ -198,7 +198,7 @@ export function ProductsTable({
             <>
               <Link
                 className={styles.actionLink}
-                href={`/${pharmacy}/productos-y-empaques/etiquetas`}
+                href={`/${pharmacy}/generador-de-etiquetas`}
               >
                 <Barcode size={18} aria-hidden="true" />
                 Generador de etiquetas
