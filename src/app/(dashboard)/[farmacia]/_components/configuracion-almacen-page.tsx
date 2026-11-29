@@ -19,7 +19,8 @@ async function Contenido({ params, vista }: Props) {
     farmacia,
     vista === "Sucursales" ? "/sucursales" : "/ubicaciones",
   );
-  if (farmacia === "asistencial") return <EmptyPrivateSection title={vista} />;
+  if (farmacia === "asistencial")
+    return <EmptyPrivateSection params={params} title={vista} />;
   return <ConfiguracionAlmacen vista={vista} />;
 }
 

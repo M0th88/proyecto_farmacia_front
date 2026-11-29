@@ -6,11 +6,13 @@ import {
   resolvePharmacy,
 } from "@/lib/auth/pharmacy-scope";
 import { pharmacyDb } from "@/lib/db/pharmacy-db";
+import { turnoActual, turnosCerrados } from "@/lib/private/abastecimiento";
 import { roleHasPermission } from "@/lib/private/permissions";
 
 import { mediosPago } from "@/lib/types/punto-de-venta";
 import { pesos } from "@/lib/validation/punto-de-venta";
 import { ControlesDeCaja } from "./_components/controles-de-caja";
+import { TurnoCaja } from "./_components/turno-caja";
 
 export const instant = false;
 const diaChile = (fecha: Date) =>
@@ -104,7 +106,15 @@ export default async function CajaDelDiaPage({ params }: PharmacyParams) {
             </div>
           ))}
         </section>
-        <ControlesDeCaja />
+        {pharmacy === "privada" ? (
+          <TurnoCaja
+            turno={await turnoActual(user.id)}
+            historial={await turnosCerrados()}
+            puedeOperar={roleHasPermission(user.rol, "caja")}
+          />
+        ) : (
+          <ControlesDeCaja />
+        )}
       </div>
     </section>
   );

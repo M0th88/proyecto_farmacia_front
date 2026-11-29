@@ -16,7 +16,7 @@ async function Content({ params }: PharmacyParams) {
   const pharmacy = await resolvePharmacy(params);
   const user = await requirePharmacySection(pharmacy, "/auditoria-fefo");
   if (pharmacy === "asistencial")
-    return <EmptyPrivateSection title="Auditoría FEFO" />;
+    return <EmptyPrivateSection params={params} title="Auditoría FEFO" />;
 
   if (!canOperate(user, "inventario")) redirect("/privada/sin-acceso");
   return <AuditoriaFefo />;
