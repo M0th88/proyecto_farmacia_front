@@ -4,6 +4,7 @@ import {
   cerrarTurno,
   registrarMovimientoCaja,
 } from "@/lib/private/abastecimiento";
+import { branchScope, requireBranch } from "@/lib/private/branch-access";
 import {
   aperturaCajaSchema,
   cierreCajaSchema,
@@ -18,6 +19,7 @@ const accion = z.discriminatedUnion("accion", [
 ]);
 
 export const POST = ruta("caja", accion, async (input, user) => {
+  requireBranch(branchScope(user));
   if (input.accion === "ABRIR") {
     const t = await abrirTurno(user.id, input.montoInicial);
     return Response.json({ id: t.id }, { status: 201 });

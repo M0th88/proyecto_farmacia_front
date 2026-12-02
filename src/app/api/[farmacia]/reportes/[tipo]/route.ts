@@ -1,6 +1,11 @@
 import { isPharmacy } from "@/lib/auth/pharmacies";
 import { getPharmacyUser } from "@/lib/auth/session";
 import { pharmacyDb } from "@/lib/db/pharmacy-db";
+import {
+  BranchAccessError,
+  branchAssignmentMessage,
+  branchScope,
+} from "@/lib/private/branch-access";
 import { roleHasPermission } from "@/lib/private/permissions";
 import {
   esTipoReporte,
@@ -35,6 +40,10 @@ export async function GET(request: Request, { params }: Params) {
     );
 
   const url = new URL(request.url);
+  const sucursalId =
+    farmacia === "privada" && tipo !== "libro" ? branchScope(user) : undefined;
+  if (sucursalId === 0)
+    return new BranchAccessError(branchAssignmentMessage).toResponse();
   const formato = url.searchParams.get("formato") ?? "xlsx";
   if (formato !== "xlsx" && formato !== "pdf")
     return Response.json(
@@ -54,6 +63,7 @@ export async function GET(request: Request, { params }: Params) {
       tipo,
       farmacia,
       rango,
+      sucursalId,
     );
     const archivo =
       formato === "pdf" ? reportePdf(reporte) : await reporteXlsx(reporte);

@@ -1,6 +1,7 @@
 import { pharmacyRoute } from "@/lib/auth/pharmacy-route";
 import { getPharmacyUser } from "@/lib/auth/session";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
+import { branchScope } from "@/lib/private/branch-access";
 import { dashboardSnapshot } from "@/lib/private/dashboard";
 import { roleHasPermission } from "@/lib/private/permissions";
 import { stockDate } from "@/lib/private/stock-dates";
@@ -16,8 +17,8 @@ export const GET = pharmacyRoute(async (_request, pharmacy, db) => {
     );
 
   const isPrivate = pharmacy === "privada";
-  const inventory = roleHasPermission(user.rol, "inventario");
-  const branchId = isPrivate ? user.sucursalId : null;
+  const branchId = isPrivate ? branchScope(user) : undefined;
+  const inventory = branchId !== 0 && roleHasPermission(user.rol, "inventario");
   const quarantineQuery = { by: ["tipo" as const], _count: true as const };
   const [snapshot, quarantines, recalls, orders] = await Promise.all([
     inventory

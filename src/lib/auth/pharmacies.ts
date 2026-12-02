@@ -1,11 +1,13 @@
 export const pharmacies = {
   privada: {
     name: "Farmacia Privada",
+    operation: { href: "/privada/punto-de-venta", label: "POS" },
     cookie: "farmacia_privada_session",
     audience: "farmacia-privada",
   },
   asistencial: {
     name: "Farmacia Asistencial",
+    operation: { href: "/asistencial/dispensacion", label: "Dispensación" },
     cookie: "farmacia_asistencial_session",
     audience: "farmacia-asistencial",
   },

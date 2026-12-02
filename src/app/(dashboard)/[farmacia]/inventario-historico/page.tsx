@@ -17,6 +17,7 @@ import {
   TIPOS_MOVIMIENTO,
   type TipoMovimiento,
 } from "@/lib/inventario-historico";
+import { branchScope } from "@/lib/private/branch-access";
 import styles from "./historico.module.css";
 
 export const instant = false;
@@ -42,7 +43,7 @@ export default async function InventarioHistoricoPage({
   searchParams: Promise<{ tipo?: string; q?: string; dias?: string }>;
 }) {
   const pharmacy = await resolvePharmacy(params);
-  await requirePharmacySection(pharmacy, "/inventario-historico");
+  const user = await requirePharmacySection(pharmacy, "/inventario-historico");
   await connection();
   const sp = await searchParams;
   const tipo = (TIPOS_MOVIMIENTO as readonly string[]).includes(sp.tipo ?? "")
@@ -52,11 +53,11 @@ export default async function InventarioHistoricoPage({
     PERIODOS.find((p) => String(p) === sp.dias) ??
     (30 as (typeof PERIODOS)[number]);
   const busqueda = (sp.q ?? "").slice(0, 60);
-  const { movimientos, resumen, limite } = await historicoInventario(pharmacy, {
-    tipo,
-    busqueda,
-    dias,
-  });
+  const { movimientos, resumen, limite } = await historicoInventario(
+    pharmacy,
+    { tipo, busqueda, dias },
+    pharmacy === "privada" ? branchScope(user) : undefined,
+  );
   const privada = pharmacy === "privada";
   const href = (cambios: Record<string, string | undefined>) => {
     const q = new URLSearchParams();

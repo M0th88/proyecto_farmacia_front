@@ -7,11 +7,16 @@ import {
 } from "@/lib/auth/pharmacy-scope";
 import { pharmacyDb } from "@/lib/db/pharmacy-db";
 import {
+  branchAssignmentMessage,
+  branchScope,
+} from "@/lib/private/branch-access";
+import {
   paginateStock,
   stockListSchema,
   stockSnapshot,
 } from "@/lib/private/stock";
 import { getQueryClient } from "@/lib/query-client";
+import { SinPermiso } from "../_components/solo-asistencial";
 import { StockTable } from "./_components/stock-table";
 import { stockQueryKey } from "./actions";
 import StockLoading from "./loading";
@@ -20,8 +25,11 @@ export const instant = false;
 async function StockContent({ params }: PharmacyParams) {
   const pharmacy = await resolvePharmacy(params);
   const user = await requirePharmacySection(pharmacy, "/stocks-y-lotes");
+  const sucursalId = pharmacy === "privada" ? branchScope(user) : undefined;
+  if (sucursalId === 0) return <SinPermiso texto={branchAssignmentMessage} />;
   const snapshot = await stockSnapshot(
     pharmacy === "asistencial" ? pharmacyDb(pharmacy) : undefined,
+    sucursalId,
   );
   const queryClient = getQueryClient();
   queryClient.setQueryData([...stockQueryKey, user.id, "", []], {

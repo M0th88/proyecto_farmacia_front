@@ -12,8 +12,8 @@ export const origenesReceta = ["FISICA", "DIGITAL"] as const;
 
 export const etiquetaTipoReceta: Record<TipoReceta, string> = {
   SIMPLE: "Receta simple",
-  RETENIDA: "Receta retenida (psicotrópicos)",
-  CHEQUE: "Receta cheque (estupefacientes)",
+  RETENIDA: "Receta retenida",
+  CHEQUE: "Receta cheque",
 };
 
 /** Días máximos entre la emisión y el fin de vigencia. */
@@ -47,10 +47,6 @@ export function recetaRequerida(condiciones: string[]): TipoReceta | null {
   }
   return requerida;
 }
-
-/** Una receta cheque cubre también retenidas y simples, y así sucesivamente. */
-export const recetaCubre = (presentada: TipoReceta, exigida: TipoReceta) =>
-  rango[presentada] >= rango[exigida];
 
 const rut = (campo: string) =>
   z
@@ -106,6 +102,73 @@ export const recetaSchema = z
   });
 export type RecetaInput = z.infer<typeof recetaSchema>;
 
+const referenciaDocumento = z
+  .string()
+  .trim()
+  .min(3, "Ingresa un identificador del documento original.")
+  .max(120)
+  .transform((valor) => valor.toUpperCase());
+const id = z.number().int().positive().max(2_147_483_647);
+
+export const revisionRecetaSchema = z.discriminatedUnion("resultado", [
+  z.object({
+    resultado: z.literal("APROBADA"),
+    sucursalId: id,
+    referenciaDocumento,
+    receta: recetaSchema,
+    permiteParcial: z.boolean().default(false),
+    lineas: z
+      .array(z.object({ medicamentoId: id, cantidadPrescrita: id }))
+      .min(1, "Agrega al menos una línea prescrita.")
+      .max(100),
+  }),
+  z.object({
+    resultado: z.literal("RECHAZADA"),
+    sucursalId: id,
+    referenciaDocumento,
+    motivo: z.string().trim().min(5, "Escribe el motivo del rechazo.").max(500),
+  }),
+]);
+
+export const consultaRecetaSchema = z.object({
+  id: z.coerce.number().int().positive().max(2_147_483_647),
+  sucursalId: z.coerce.number().int().positive().max(2_147_483_647),
+  pacienteRut: rut("RUT del paciente"),
+});
+
+export function problemaLineasReceta(
+  receta: {
+    permiteParcial: boolean;
+    lineas: {
+      medicamentoId: number;
+      cantidadPrescrita: number;
+      cantidadDispensada: number;
+    }[];
+  },
+  items: { medicamentoId: number; nombre: string; cantidad: number }[],
+) {
+  for (const item of items) {
+    const linea = receta.lineas.find(
+      (linea) => linea.medicamentoId === item.medicamentoId,
+    );
+    if (!linea)
+      return `${item.nombre}: el medicamento y su presentación no figuran en la receta seleccionada.`;
+    const saldo = linea.cantidadPrescrita - linea.cantidadDispensada;
+    if (item.cantidad > saldo)
+      return `${item.nombre}: la receta tiene un saldo de ${saldo} presentaciones.`;
+  }
+  if (
+    !receta.permiteParcial &&
+    receta.lineas.some(
+      ({ medicamentoId, cantidadPrescrita, cantidadDispensada }) =>
+        items.find((item) => item.medicamentoId === medicamentoId)?.cantidad !==
+        cantidadPrescrita - cantidadDispensada,
+    )
+  )
+    return "Esta receta requiere entregar todas sus líneas y cantidades en un solo despacho.";
+  return null;
+}
+
 /**
  * Validaciones que dependen del día actual (en Chile) y de lo que exige el
  * carrito. Devuelve el primer problema o null.
@@ -118,8 +181,8 @@ export function problemaReceta(
   if (!exigida) return null;
   if (!receta)
     return `El pedido incluye productos que exigen ${etiquetaTipoReceta[exigida].toLowerCase()}.`;
-  if (!recetaCubre(receta.tipo, exigida))
-    return `La receta presentada no basta: el pedido exige ${etiquetaTipoReceta[exigida].toLowerCase()}.`;
+  if (receta.tipo !== exigida)
+    return `El tipo de receta debe ser ${etiquetaTipoReceta[exigida].toLowerCase()} para estos productos.`;
   if (receta.fechaEmision > hoy)
     return "La fecha de emisión no puede ser posterior a hoy.";
   if (receta.vigenteHasta < hoy) return "La receta está vencida.";

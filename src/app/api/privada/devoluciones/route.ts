@@ -4,6 +4,7 @@ import {
   AbastecimientoError,
   crearDevolucion,
 } from "@/lib/private/abastecimiento";
+import { branchScope } from "@/lib/private/branch-access";
 import {
   cierreDevolucionSchema,
   devolucionSchema,
@@ -11,7 +12,7 @@ import {
 import { ruta } from "../_gestion";
 
 export const POST = ruta("compras", devolucionSchema, async (input, user) => {
-  const d = await crearDevolucion(input, user.id);
+  const d = await crearDevolucion(input, user.id, branchScope(user));
   return Response.json({ id: d.id }, { status: 201 });
 });
 

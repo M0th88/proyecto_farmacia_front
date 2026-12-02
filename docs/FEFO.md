@@ -4,8 +4,7 @@
 
 - `/privada/punto-de-venta`: seleccionar sucursal, presentación, cantidades y pago; **Preparar lotes** muestra la asignación FEFO y los faltantes. Confirmar físicamente número de lote y cantidad de cada fila antes de registrar. Venta y dispensación conservan los mismos controles de condición de venta.
 - `/privada/stocks-y-lotes`: se conserva la tabla existente con búsqueda, ordenación, carga progresiva, virtualización, acciones y métricas. **Añadir stock** abre el modal de recepción con producto/presentación, ubicación/sucursal, lote, rótulo de vencimiento, precisión, fabricación, recepción y cantidad.
-- `/privada/sucursales`: alta y configuración de sucursales, umbrales de alerta y procedimientos FEFO. Acceso desde Almacén.
-- `/privada/ubicaciones`: alta y listado de ubicaciones, con asignación de ubicaciones existentes sin sucursal. Acceso desde Almacén y el formulario de recepción.
+- `/privada/sucursales-y-ubicaciones`: alta de sucursales, configuración de alertas y procedimientos FEFO, alta de ubicaciones y asignación de ubicaciones existentes sin sucursal. Acceso desde Almacén, Auditoría FEFO y el formulario de recepción. Las dos rutas anteriores redirigen a esta página.
 - `/privada/auditoria-fefo`: conciliación histórica, bloqueos, próximos vencimientos, lista de retiro físico, traspasos, revisiones y trazabilidad por lote. Acceso desde Reportes Generales y Stocks y Lotes. La ruta anterior `/privada/stocks-y-lotes/control-fefo` redirige a Auditoría FEFO.
 - `/privada/historial-y-reportes#operaciones-recientes`: estado de la operación, operador, sucursal, lote e ID de detalle necesario para registrar una devolución. Anular se realiza desde Auditoría FEFO y **no** reincorpora unidades.
 
@@ -52,7 +51,7 @@ El administrador conserva el acceso completo. Para los demás roles se reutiliza
 | `ventas_anular` | Anular sin reponer stock |
 | `devoluciones` + `inventario` | Recibir una devolución física pendiente de revisión |
 
-Solo el administrador administra roles. Deterioro y retiro por alerta no se pueden revertir desde edición, conciliación o cambio ordinario de estado. La modificación de lote/vencimiento vuelve a requerir revisión. Los medicamentos sujetos a receta o sin clasificación **siguen bloqueados**, como antes: FEFO no sustituye ni implementa la validación clínica/documental de recetas pendiente del sistema.
+Solo el administrador administra roles. Deterioro y retiro por alerta no se pueden revertir desde edición, conciliación o cambio ordinario de estado. La modificación de lote/vencimiento vuelve a requerir revisión. El POS bloquea medicamentos sin clasificación y exige una línea vigente con saldo para cada presentación sujeta a receta.
 
 ## Alertas, devoluciones y retiros
 
@@ -68,7 +67,7 @@ La consulta por lote incluye saldos, también agotados, y sus movimientos con op
 2. Definir criterio para mes/año antes de habilitarlo en una integración posterior.
 3. Registrar sucursales/ubicaciones reales, umbrales y responsables de conciliación y retiro.
 4. Validar procedimiento y responsables de excepciones, cuarentenas y eventual reincorporación de devoluciones antes de activar opciones o asignar permisos.
-5. Completar el procedimiento de receta y condición de venta antes de habilitar productos actualmente bloqueados.
+5. Validar el procedimiento de revisión documental, vigencias y autorización de despachos parciales antes de operar con recetas reales.
 
 Referencias de contexto: recomendaciones oficiales del ISP sobre [buenas prácticas de dispensación](https://www.ispch.gob.cl/wp-content/uploads/2025/09/RECOMENDACIONES-BUENAS-PRACTICAS-DE-DISPENSACION.pdf) y [buenas prácticas de farmacia](https://www.ispch.gob.cl/wp-content/uploads/2025/09/RECOMENDACIONES-BUENAS-PRACTICAS-DE-FARMACIA.pdf). La configuración local exige validación profesional; los valores iniciales del software no son una declaración de cumplimiento normativo.
 

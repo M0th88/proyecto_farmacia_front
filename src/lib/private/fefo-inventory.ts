@@ -3,14 +3,22 @@ import type { z } from "zod";
 import { Prisma } from "@/generated/privada/client";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { expiryDay } from "@/lib/fefo";
+import { requireBranch } from "@/lib/private/branch-access";
 import { stockDate, stockExpiry } from "@/lib/private/stock-dates";
 import { receiptSchema } from "@/lib/types/fefo";
 export type Receipt = z.infer<typeof receiptSchema>;
 
-export async function receiveFefo(input: Receipt, userId: number) {
-  return prismaPrivada.$transaction((tx) => receiveFefoTx(tx, input, userId), {
-    isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-  });
+export async function receiveFefo(
+  input: Receipt,
+  userId: number,
+  sucursalId: number | undefined,
+) {
+  return prismaPrivada.$transaction(
+    (tx) => receiveFefoTx(tx, input, userId, sucursalId),
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    },
+  );
 }
 
 /**
@@ -21,7 +29,9 @@ export async function receiveFefoTx(
   tx: Prisma.TransactionClient,
   input: Receipt,
   userId: number,
+  sucursalId: number | undefined,
 ) {
+  requireBranch(sucursalId);
   if (new Date(input.fechaRecepcion) > new Date())
     throw new Error("La recepción no puede estar en el futuro.");
   {
@@ -36,6 +46,7 @@ export async function receiveFefoTx(
         throw new Error(
           "Selecciona producto activo y ubicación con sucursal asignada.",
         );
+      requireBranch(sucursalId, location.sucursalId);
       const expiry = expiryDay(input.rotuloVencimiento);
       const verified =
         input.verificado &&

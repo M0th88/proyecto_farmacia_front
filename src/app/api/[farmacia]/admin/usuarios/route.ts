@@ -63,9 +63,19 @@ export const GET = pharmacyRoute(async (request, pharmacy, db) => {
         { error: "Parámetros de búsqueda inválidos." },
         { status: 400 },
       );
-    return Response.json(await listUsersPage(parsed.data, db), {
-      headers: { "Cache-Control": "no-store" },
-    });
+    return Response.json(
+      await listUsersPage(
+        {
+          ...parsed.data,
+          sinSucursal:
+            pharmacy === "privada" ? parsed.data.sinSucursal : undefined,
+        },
+        db,
+      ),
+      {
+        headers: { "Cache-Control": "no-store" },
+      },
+    );
   } catch {
     return Response.json(
       { error: "No se pudieron cargar los usuarios." },
@@ -173,12 +183,17 @@ export const PATCH = pharmacyRoute(async (request, pharmacy, db) => {
   const sucursalId =
     profile.sucursalId === undefined ? target.sucursalId : profile.sucursalId;
   if (pharmacy === "privada" && role.nombre !== "Administrador") {
-    if (!sucursalId)
+    const conservaPendiente =
+      profile.sucursalId === undefined &&
+      profile.rolId === undefined &&
+      profile.activo !== true;
+    if (!sucursalId && !conservaPendiente)
       return Response.json(
         { error: "Selecciona la sucursal del trabajador." },
         { status: 400 },
       );
     if (
+      sucursalId &&
       !(await prismaPrivada.sucursal.findUnique({ where: { id: sucursalId } }))
     )
       return Response.json(

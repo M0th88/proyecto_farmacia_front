@@ -28,6 +28,8 @@ const DESCRIPCION: Record<string, string> = {
   pos: "Vender en el punto de venta y aplicar convenios.",
   caja: "Abrir y cerrar turnos de caja y registrar movimientos.",
   recetas: "Ver las recetas recibidas en el POS.",
+  recetas_validar:
+    "Aprobar o rechazar recetas presentadas en el POS. Requiere permiso POS.",
   convenios: "Crear convenios de descuento y afiliar clientes.",
   ventas_anular: "Anular ventas confirmadas.",
   devoluciones: "Registrar devoluciones de clientes.",
@@ -43,6 +45,7 @@ const DESCRIPCION: Record<string, string> = {
 };
 
 const SENSIBLES = new Set([
+  "recetas_validar",
   "ventas_anular",
   "inventario_liberar",
   "fefo_excepcion",
@@ -62,6 +65,7 @@ const ESTRUCTURA: { id: string; titulo: string; claves: string[] }[] = [
       "pos",
       "caja",
       "recetas",
+      "recetas_validar",
       "convenios",
       "ventas_anular",
       "devoluciones",
@@ -137,6 +141,7 @@ export const PLANTILLAS_ROL: { nombre: string; permisos: string[] }[] = [
       "ventas",
       "indicadores",
       "recetas",
+      "recetas_validar",
       "convenios",
       "catalogo",
       "inventario",

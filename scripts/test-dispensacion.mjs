@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import ts from "typescript";
 
 const require = createRequire(import.meta.url);
-function load(path) {
+function load(path, deps = {}) {
   const { outputText } = ts.transpileModule(
     readFileSync(new URL(path, import.meta.url), "utf8"),
     {
@@ -18,15 +18,17 @@ function load(path) {
   const result = { exports: {} };
   new Function("require", "module", "exports", outputText)(
     (name) =>
-      name === "@/lib/validation/user-fields"
+      deps[name] ??
+      (name === "@/lib/validation/user-fields"
         ? load("../src/lib/validation/user-fields.ts")
-        : require(name),
+        : require(name)),
     result,
     result.exports,
   );
   return result.exports;
 }
 
+const validacion = load("../src/lib/validation/dispensacion.ts");
 const {
   dispensacionSchema,
   previsionSchema,
@@ -34,7 +36,7 @@ const {
   remesaSchema,
   textoPrevision,
   VIGENCIA_RECETA_DIAS,
-} = load("../src/lib/validation/dispensacion.ts");
+} = validacion;
 
 const hoy = "2026-11-27";
 assert.equal(VIGENCIA_RECETA_DIAS, 180);
@@ -135,5 +137,70 @@ assert.equal(previsionSchema.safeParse({ prevision: "OTRA" }).success, false);
 assert.equal(textoPrevision("FONASA", "C"), "Fonasa tramo C");
 assert.equal(textoPrevision("ISAPRE", null), "Isapre");
 assert.equal(textoPrevision(null, null), "Previsión sin registrar");
+
+// Medianoche en Chile, tanto durante el horario de verano como en invierno.
+const recetas = load("../src/lib/validation/recetas.ts");
+for (const [antes, despues] of [
+  ["2026-12-03T02:59:59.999Z", "2026-12-03T03:00:00.000Z"],
+  ["2026-06-03T03:59:59.999Z", "2026-06-03T04:00:00.000Z"],
+]) {
+  const vence = recetas.hoyChile(new Date(antes));
+  let ahora = new Date(antes);
+  let stockCargado = 0;
+  const db = {
+    paciente: {
+      findUnique: async () => ({
+        id: 1,
+        inscripciones: [
+          {
+            activo: true,
+            desde: new Date("2026-01-01T00:00:00Z"),
+            programa: {
+              activo: true,
+              medicamentos: [
+                { medicamentoId: 1, medicamento: { nombre: "Prueba" } },
+              ],
+            },
+          },
+        ],
+        dispensaciones: [],
+      }),
+    },
+    dispensacionDetalle: { groupBy: async () => [] },
+    stock: {
+      findMany: async ({ where }) => {
+        stockCargado += 1;
+        assert.deepEqual(where.lote.medicamento, { activo: true });
+        return [new Date(`${vence}T00:00:00Z`), new Date(antes)]
+          .filter((fecha) => fecha >= where.lote.fechaVencimiento.gte)
+          .map((fechaVencimiento, id) => ({
+            id,
+            cantidad: 3,
+            cantidadBloqueada: 2,
+            lote: { medicamentoId: 1, fechaVencimiento },
+          }));
+      },
+    },
+  };
+  const { fichaPaciente } = load("../src/lib/asistencial/dispensacion.ts", {
+    "server-only": {},
+    "@/generated/asistencial/client": { Prisma: {} },
+    "@/lib/db/prisma-asistencial": { prismaAsistencial: db },
+    "@/lib/validation/dispensacion": validacion,
+    "@/lib/validation/recetas": {
+      hoyChile: (fecha = ahora) => recetas.hoyChile(fecha),
+    },
+  });
+  assert.equal(
+    (await fichaPaciente(base.pacienteRut)).programas[0].medicamentos[0].stock,
+    2,
+  );
+  ahora = new Date(despues);
+  assert.equal(
+    (await fichaPaciente(base.pacienteRut)).programas[0].medicamentos[0].stock,
+    0,
+  );
+  assert.equal(stockCargado, 2);
+}
 
 console.log("Reglas de dispensación asistencial: OK");

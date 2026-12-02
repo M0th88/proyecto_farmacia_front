@@ -3,7 +3,7 @@ import {
   documentoVentaSchema,
   montoPos,
 } from "@/lib/validation/punto-de-venta";
-import { recetaSchema, type TipoReceta } from "@/lib/validation/recetas";
+import type { TipoReceta } from "@/lib/validation/recetas";
 export const lotStates = [
   "APTO",
   "PENDIENTE_REVISION",
@@ -36,7 +36,10 @@ export const saleSchema = preparationSchema.extend({
     "Confirma los lotes físicos y sus cantidades.",
   ),
   motivoExcepcion: z.string().trim().max(500).default(""),
-  receta: recetaSchema.optional(),
+  recetaIds: z
+    .array(z.number().int().positive().max(2_147_483_647))
+    .max(3)
+    .default([]),
   clienteRut: z.string().trim().min(3).max(20).optional(),
   lotes: z
     .array(
@@ -70,6 +73,11 @@ export type FefoPlan = {
   permiteExcepcion: boolean;
   /** Receta más exigente que pide el pedido; null si es de venta directa. */
   recetaRequerida: TipoReceta | null;
+  medicamentosConReceta: {
+    medicamentoId: number;
+    tipo: TipoReceta;
+    nombre: string;
+  }[];
 };
 export const receiptSchema = z.object({
   medicamentoId: z.number().int().positive(),

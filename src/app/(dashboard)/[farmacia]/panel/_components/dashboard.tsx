@@ -7,6 +7,7 @@ import {
   CalendarDays,
   CircleAlert,
   Clock3,
+  HeartPulse,
   Package,
   Receipt,
   RefreshCw,
@@ -48,10 +49,12 @@ function Change({ current, previous }: { current: number; previous: number }) {
 export function Dashboard({
   data,
   access,
+  dispensaciones,
   canOpenCatalog,
 }: {
   data: DashboardData;
   access: { sales: boolean; inventory: boolean };
+  dispensaciones: { count: number; units: number } | null;
   canOpenCatalog: boolean;
 }) {
   const pharmacy = usePharmacy();
@@ -113,10 +116,10 @@ export function Dashboard({
           </div>
         )}
       </div>
-      {(access.sales || access.inventory) && (
+      {(access.sales || access.inventory || dispensaciones) && (
         <section
           className={styles.metrics}
-          aria-label={`Indicadores de los últimos ${days} días`}
+          aria-label="Indicadores de la farmacia"
         >
           {access.sales && (
             <>
@@ -151,6 +154,26 @@ export function Dashboard({
                 <span className={styles.metricNote}>
                   Promedio por operación
                 </span>
+              </article>
+            </>
+          )}
+          {dispensaciones && (
+            <>
+              <article className={`${styles.metric} ${styles.featuredMetric}`}>
+                <div className={styles.metricTop}>
+                  <span>Dispensaciones registradas</span>
+                  <HeartPulse size={19} />
+                </div>
+                <strong>{number(dispensaciones.count)}</strong>
+                <span className={styles.metricNote}>Últimos 14 días</span>
+              </article>
+              <article className={styles.metric}>
+                <div className={styles.metricTop}>
+                  <span>Unidades entregadas</span>
+                  <Package size={19} />
+                </div>
+                <strong>{number(dispensaciones.units)}</strong>
+                <span className={styles.metricNote}>Últimos 14 días</span>
               </article>
             </>
           )}
@@ -484,7 +507,9 @@ export function Dashboard({
         </section>
       )}
       <footer className={styles.dashboardFooter}>
-        <span>Registro interno de ventas · Montos en CLP</span>
+        {access.sales && (
+          <span>Registro interno de ventas · Montos en CLP</span>
+        )}
         <span>Actualizado a las {time}</span>
       </footer>
     </div>

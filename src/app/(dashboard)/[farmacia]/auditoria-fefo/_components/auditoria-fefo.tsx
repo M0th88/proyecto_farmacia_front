@@ -165,8 +165,9 @@ export function AuditoriaFefo() {
         </div>
         <div className={styles.footer}>
           <Link href="/privada/stocks-y-lotes">Stocks y Lotes</Link>
-          <Link href="/privada/sucursales">Sucursales</Link>
-          <Link href="/privada/ubicaciones">Ubicaciones</Link>
+          <Link href="/privada/sucursales-y-ubicaciones">
+            Sucursales y Ubicaciones
+          </Link>
         </div>
       </div>
       <div className="pos-metrics">

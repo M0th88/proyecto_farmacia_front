@@ -1,10 +1,16 @@
 import "server-only";
 import { Prisma } from "@/generated/privada/client";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
+import { requireBranch, requireLocalLot } from "@/lib/private/branch-access";
 import type { StockEdit } from "@/lib/types/stock-y-lotes";
 import { stockDate, stockExpiry } from "./stock-dates";
 
-export async function editStock(input: StockEdit, userId: number) {
+export async function editStock(
+  input: StockEdit,
+  userId: number,
+  sucursalId: number | undefined,
+) {
+  requireBranch(sucursalId);
   if (input.fechaFabricacion > stockDate(new Date()))
     throw new Error("La fecha de fabricación no puede estar en el futuro.");
   return prismaPrivada.$transaction(
@@ -34,22 +40,31 @@ export async function editStock(input: StockEdit, userId: number) {
         throw new Error(
           "La cantidad no puede quedar por debajo de las unidades en cuarentena.",
         );
-      await tx.lote.update({
-        where: { id: lot.id },
-        data: {
-          numeroLote: input.numeroLote,
-          fechaFabricacion: new Date(`${input.fechaFabricacion}T12:00:00Z`),
-          fechaVencimiento: stockExpiry(input.fechaVencimiento),
-          ...(stockDate(lot.fechaVencimiento) !== input.fechaVencimiento ||
-          lot.numeroLote !== input.numeroLote
-            ? {
-                estado: "PENDIENTE_REVISION",
-                rotuloVencimiento: input.fechaVencimiento,
-                precisionVencimiento: "DIA",
-              }
-            : {}),
-        },
-      });
+      if (stock) requireBranch(sucursalId, stock.ubicacion.sucursalId);
+      const cambiaVencimiento =
+        stockDate(lot.fechaVencimiento) !== input.fechaVencimiento;
+      const cambiaNumero = lot.numeroLote !== input.numeroLote;
+      const cambiaFabricacion =
+        (lot.fechaFabricacion ? stockDate(lot.fechaFabricacion) : "") !==
+        input.fechaFabricacion;
+      if (!stock || cambiaVencimiento || cambiaNumero || cambiaFabricacion)
+        await requireLocalLot(tx, sucursalId, lot.id);
+      if (cambiaVencimiento || cambiaNumero || cambiaFabricacion)
+        await tx.lote.update({
+          where: { id: lot.id },
+          data: {
+            numeroLote: input.numeroLote,
+            fechaFabricacion: new Date(`${input.fechaFabricacion}T12:00:00Z`),
+            fechaVencimiento: stockExpiry(input.fechaVencimiento),
+            ...(cambiaVencimiento || cambiaNumero
+              ? {
+                  estado: "PENDIENTE_REVISION",
+                  rotuloVencimiento: input.fechaVencimiento,
+                  precisionVencimiento: "DIA",
+                }
+              : {}),
+          },
+        });
       if (stock)
         await tx.stock.update({
           where: { id: stock.id },

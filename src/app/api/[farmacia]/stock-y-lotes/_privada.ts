@@ -1,5 +1,10 @@
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { currentPrivateUser } from "@/lib/private/auth";
+import {
+  BranchAccessError,
+  branchScope,
+  requireBranch,
+} from "@/lib/private/branch-access";
 import { editStock } from "@/lib/private/edit-stock-fefo";
 import {
   paginateStock,
@@ -24,9 +29,12 @@ const denied = () =>
   );
 
 export async function GET(request: Request) {
-  if (!(await inventoryUser())) return denied();
+  const user = await inventoryUser();
+  if (!user) return denied();
   const params = new URL(request.url).searchParams;
   try {
+    const sucursalId = branchScope(user);
+    requireBranch(sucursalId);
     if (params.get("opciones") === "1") {
       const [products, ubicaciones] = await Promise.all([
         prismaPrivada.medicamento.findMany({
@@ -39,6 +47,10 @@ export async function GET(request: Request) {
             formaFarmaceutica: true,
             codigoBarra: true,
             lotes: {
+              where:
+                sucursalId === undefined
+                  ? undefined
+                  : { stocks: { some: { ubicacion: { sucursalId } } } },
               select: {
                 numeroLote: true,
                 fechaFabricacion: true,
@@ -48,6 +60,7 @@ export async function GET(request: Request) {
           },
         }),
         prismaPrivada.ubicacionInventario.findMany({
+          where: { sucursalId },
           orderBy: { nombre: "asc" },
           select: { id: true, nombre: true, tipo: true, sucursalId: true },
         }),
@@ -72,12 +85,13 @@ export async function GET(request: Request) {
     const options = stockListSchema.safeParse(Object.fromEntries(params));
     if (!options.success)
       return Response.json({ error: "Filtros inválidos." }, { status: 400 });
-    const snapshot = await stockSnapshot();
+    const snapshot = await stockSnapshot(undefined, sucursalId);
     return Response.json({
       ...paginateStock(snapshot.rows, options.data),
       metrics: snapshot.metrics,
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof BranchAccessError) return error.toResponse();
     return Response.json(
       { error: "No se pudo cargar el inventario. Intenta nuevamente." },
       { status: 503 },
@@ -107,8 +121,11 @@ export async function PATCH(request: Request) {
       { status: 400 },
     );
   try {
-    return Response.json(await editStock(parsed.data, user.id));
+    return Response.json(
+      await editStock(parsed.data, user.id, branchScope(user)),
+    );
   } catch (error) {
+    if (error instanceof BranchAccessError) return error.toResponse();
     return Response.json(
       {
         error:

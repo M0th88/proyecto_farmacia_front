@@ -15,6 +15,7 @@ export function UsersTable({ currentUserId }: { currentUserId: number }) {
   const pharmacy = usePharmacy();
   const [viewedUser, setViewedUser] = useState<User | null>(null);
   const [deletedUser, setDeletedUser] = useState<User | null>(null);
+  const [sinSucursal, setSinSucursal] = useState(false);
   const branches = useQuery({
     queryKey: ["user-branches", pharmacy],
     queryFn: () => listUserBranches(pharmacy),
@@ -41,12 +42,30 @@ export function UsersTable({ currentUserId }: { currentUserId: number }) {
   return (
     <section className={styles.page}>
       <h1 className={styles.title}>Usuarios</h1>
+      {pharmacy === "privada" && (
+        <label className={styles.inline}>
+          <input
+            type="checkbox"
+            checked={sinSucursal}
+            onChange={(event) => setSinSucursal(event.target.checked)}
+          />
+          Mostrar solo usuarios sin sucursal asignada
+        </label>
+      )}
       <DataTable<User>
         columns={columns}
-        queryKey={[...usersQueryKey, currentUserId]}
-        queryFn={listUsers.bind(null, pharmacy)}
+        queryKey={[
+          ...usersQueryKey,
+          currentUserId,
+          ...(sinSucursal ? ["sin-sucursal"] : []),
+        ]}
+        queryFn={(options) => listUsers(pharmacy, options, sinSucursal)}
         placeholder="Filtrar por nombre, apellido, correo, RUT, teléfono o rol"
-        emptyTitle="No hay usuarios registrados. Crea un usuario para comenzar."
+        emptyTitle={
+          sinSucursal
+            ? "No hay usuarios pendientes de asignación."
+            : "No hay usuarios registrados. Crea un usuario para comenzar."
+        }
         createButton={<NewUserDialog currentUserId={currentUserId} />}
         getRowId={(user) => String(user.id)}
       />

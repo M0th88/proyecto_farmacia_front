@@ -92,6 +92,7 @@ model Medicamento {
   lotes                Lote[]
   detallesVenta        DetalleVenta[]
   registrosControlados RegistroControlado[]
+  lineasReceta         RecetaLinea[]
   marcaId              Int?
   marca                Marca?               @relation(fields: [marcaId], references: [id], onDelete: SetNull)
   itemsCompra          OrdenCompraItem[]
@@ -220,8 +221,10 @@ model DetalleVenta {
   stockId        Int?
   ubicacionId    Int?
   recetaId       Int?
+  recetaLineaId  Int?
   venta          Venta       @relation(fields: [ventaId], references: [id])
   receta         Receta?     @relation(fields: [recetaId], references: [id])
+  recetaLinea    RecetaLinea? @relation(fields: [recetaLineaId], references: [id], onDelete: Restrict)
   medicamento    Medicamento @relation(fields: [medicamentoId], references: [id])
   lote           Lote        @relation(fields: [loteId], references: [id])
 
@@ -229,6 +232,7 @@ model DetalleVenta {
   @@index([medicamentoId])
   @@index([loteId])
   @@index([recetaId])
+  @@index([recetaLineaId])
 }
 
 model UbicacionInventario {
@@ -317,6 +321,8 @@ model Sucursal {
   configuradaEn    DateTime?
   ubicaciones      UbicacionInventario[]
   usuarios         Usuario[]
+  recetas          Receta[]
+  rechazosReceta   RechazoReceta[]
 }
 
 model RevisionInventario {
@@ -371,15 +377,52 @@ model Receta {
   observaciones  String?
   ventaId        Int?
   registradaPor  Int?
+  sucursalId     Int?
+  claveDocumento String? @unique
+  referenciaDocumento String? @unique
+  permiteParcial Boolean @default(false)
   creadaEn       DateTime     @default(now())
 
   venta                Venta?               @relation(fields: [ventaId], references: [id])
+  sucursal             Sucursal?            @relation(fields: [sucursalId], references: [id], onDelete: Restrict)
+  lineas               RecetaLinea[]
   detalles             DetalleVenta[]
   registrosControlados RegistroControlado[]
 
   @@index([pacienteRut])
   @@index([tipo, folio])
   @@index([ventaId])
+  @@index([sucursalId])
+}
+
+model RecetaLinea {
+  id                   Int @id @default(autoincrement())
+  recetaId             Int
+  medicamentoId        Int
+  presentacion         String
+  unidad               String @default("PRESENTACION")
+  cantidadPrescrita    Int
+  cantidadDispensada   Int @default(0)
+
+  receta      Receta @relation(fields: [recetaId], references: [id], onDelete: Restrict)
+  medicamento Medicamento @relation(fields: [medicamentoId], references: [id], onDelete: Restrict)
+  detalles    DetalleVenta[]
+
+  @@unique([recetaId, medicamentoId])
+  @@index([medicamentoId])
+}
+
+model RechazoReceta {
+  id                  Int @id @default(autoincrement())
+  sucursalId          Int
+  referenciaDocumento String
+  motivo              String
+  revisadaPor         Int
+  creadaEn            DateTime @default(now())
+
+  sucursal Sucursal @relation(fields: [sucursalId], references: [id], onDelete: Restrict)
+
+  @@index([sucursalId, creadaEn])
 }
 
 enum TipoRegistroControlado {

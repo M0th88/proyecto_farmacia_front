@@ -42,10 +42,16 @@ export function RoleProfileForm({
   const descriptionLength = description.length;
   const permisos = (useWatch({ control: form.control, name: "permisos" }) ??
     []) as string[];
-  const totalPermisos = GRUPOS_PERMISOS.reduce(
-    (n, g) => n + g.permisos.length,
-    0,
-  );
+  const grupos =
+    pharmacy === "privada"
+      ? GRUPOS_PERMISOS
+      : GRUPOS_PERMISOS.map((grupo) => ({
+          ...grupo,
+          permisos: grupo.permisos.filter(
+            ({ key }) => key !== "recetas_validar",
+          ),
+        }));
+  const totalPermisos = grupos.reduce((n, g) => n + g.permisos.length, 0);
   const aplicar = (claves: string[]) =>
     form.setValue("permisos", claves as RoleProfile["permisos"], {
       shouldDirty: true,
@@ -156,7 +162,11 @@ export function RoleProfileForm({
                 type="button"
                 className={roleStyles.plantilla}
                 onClick={() => {
-                  aplicar(p.permisos);
+                  aplicar(
+                    pharmacy === "privada"
+                      ? p.permisos
+                      : p.permisos.filter((key) => key !== "recetas_validar"),
+                  );
                   if (!form.getValues("nombre"))
                     form.setValue("nombre", p.nombre, {
                       shouldDirty: true,
@@ -169,7 +179,7 @@ export function RoleProfileForm({
             ))}
           </div>
         )}
-        {GRUPOS_PERMISOS.map((grupo) => {
+        {grupos.map((grupo) => {
           const claves = grupo.permisos.map((p) => p.key);
           const marcados = claves.filter((k) => permisos.includes(k)).length;
           const todos = marcados === claves.length;

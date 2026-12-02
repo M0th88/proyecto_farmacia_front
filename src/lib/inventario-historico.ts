@@ -63,6 +63,7 @@ function filtros({ tipo, busqueda, dias }: FiltroHistorico) {
 export async function historicoInventario(
   pharmacy: Pharmacy,
   filtro: FiltroHistorico,
+  sucursalId?: number,
 ) {
   const where = filtros(filtro);
   const lote = {
@@ -75,16 +76,28 @@ export async function historicoInventario(
   let totales: { tipo: string; unidades: number; registros: number }[];
 
   if (pharmacy === "privada") {
+    const ubicacionId =
+      sucursalId === undefined
+        ? undefined
+        : {
+            in: (
+              await prismaPrivada.ubicacionInventario.findMany({
+                where: { sucursalId },
+                select: { id: true },
+              })
+            ).map(({ id }) => id),
+          };
+    const filtroPrivado = { ...where, ubicacionId };
     const [filas, grupos] = await Promise.all([
       prismaPrivada.movimientoStock.findMany({
-        where,
+        where: filtroPrivado,
         orderBy: { id: "desc" },
         take: LIMITE,
         include: { lote },
       }),
       prismaPrivada.movimientoStock.groupBy({
         by: ["tipo"],
-        where,
+        where: filtroPrivado,
         _sum: { cantidad: true },
         _count: true,
       }),

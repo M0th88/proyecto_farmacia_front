@@ -6,6 +6,7 @@ import {
 } from "@/lib/auth/pharmacy-scope";
 import { panelDay } from "@/lib/dashboard-summary";
 import { pharmacyDb } from "@/lib/db/pharmacy-db";
+import { branchScope } from "@/lib/private/branch-access";
 import { roleHasPermission } from "@/lib/private/permissions";
 import { rangoReporte, TIPOS_REPORTE } from "@/lib/private/reportes";
 import { pesos } from "@/lib/validation/punto-de-venta";
@@ -39,11 +40,12 @@ export default async function HistorialYReportesPage({
   const busqueda = typeof venta === "string" ? venta.trim() : "";
   const ahora = new Date();
   const db = pharmacyDb(pharmacy);
+  const sucursalId = pharmacy === "privada" ? branchScope(user) : undefined;
   const [ventas, operacionesRecientes] = await Promise.all([
     puedeVerReportes
       ? db.venta.findMany({
           where: {
-            ...(pharmacy === "privada" ? { estado: "CONFIRMADA" } : {}),
+            ...(pharmacy === "privada" && { estado: "CONFIRMADA", sucursalId }),
             creadaEn: {
               gte: new Date(ahora.getTime() - 15 * 24 * 60 * 60 * 1000),
             },
@@ -51,7 +53,9 @@ export default async function HistorialYReportesPage({
           select: { creadaEn: true, total: true },
         })
       : [],
-    puedeVerHistorial ? getRecentOperations(busqueda, pharmacy) : null,
+    puedeVerHistorial
+      ? getRecentOperations(busqueda, pharmacy, sucursalId)
+      : null,
   ]);
   const hoy = diaChile(ahora);
   const dias = Array.from({ length: 14 }, (_, i) => {
@@ -81,10 +85,14 @@ export default async function HistorialYReportesPage({
       <header className="pos-header">
         <div>
           <h1>Historial y Reportes</h1>
-          {puedeVerReportes && (
-            <span>
-              Ventas registradas durante los últimos 14 días en Chile.
-            </span>
+          {pharmacy === "asistencial" ? (
+            <span>Consulta de ventas históricas y reportes de inventario.</span>
+          ) : (
+            puedeVerReportes && (
+              <span>
+                Ventas registradas durante los últimos 14 días en Chile.
+              </span>
+            )
           )}
         </div>
       </header>

@@ -6,7 +6,14 @@ import {
   resolvePharmacy,
 } from "@/lib/auth/pharmacy-scope";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
+import {
+  branchAssignmentMessage,
+  branchScope,
+} from "@/lib/private/branch-access";
+import { roleHasPermission } from "@/lib/private/permissions";
+import { recetasEnSucursal } from "@/lib/private/recetas";
 import { etiquetaTipoReceta, hoyChile } from "@/lib/validation/recetas";
+import { SinPermiso } from "../_components/solo-asistencial";
 import styles from "./recetas.module.css";
 
 export const instant = false;
@@ -22,7 +29,7 @@ export default async function RecetasPage({
   searchParams,
 }: PharmacyParams & { searchParams: Promise<{ q?: string; tipo?: string }> }) {
   const pharmacy = await resolvePharmacy(params);
-  await requirePharmacySection(pharmacy, "/recetas");
+  const user = await requirePharmacySection(pharmacy, "/recetas");
   if (pharmacy !== "privada")
     return (
       <section className="pos-shell">
@@ -37,15 +44,22 @@ export default async function RecetasPage({
         </header>
       </section>
     );
+  const sucursalId = branchScope(user);
+  if (sucursalId === 0) return <SinPermiso texto={branchAssignmentMessage} />;
+  const alcance = recetasEnSucursal(sucursalId);
   await connection();
   const { q = "", tipo = "" } = await searchParams;
-  const busqueda = q.trim().slice(0, 40);
+  const busqueda = q.trim().slice(0, 120);
   const tipoFiltro = ["SIMPLE", "RETENIDA", "CHEQUE"].includes(tipo)
     ? (tipo as "SIMPLE" | "RETENIDA" | "CHEQUE")
     : undefined;
-  const [recetas, conteo] = await Promise.all([
+  const puedeVerRechazos =
+    roleHasPermission(user.rol, "recetas") ||
+    roleHasPermission(user.rol, "recetas_validar");
+  const [recetas, conteo, rechazos] = await Promise.all([
     prismaPrivada.receta.findMany({
       where: {
+        AND: [alcance],
         tipo: tipoFiltro,
         ...(busqueda && {
           OR: [
@@ -54,14 +68,23 @@ export default async function RecetasPage({
             { medicoRut: { contains: busqueda, mode: "insensitive" } },
             { medicoNombre: { contains: busqueda, mode: "insensitive" } },
             { folio: { contains: busqueda, mode: "insensitive" } },
+            {
+              referenciaDocumento: { contains: busqueda, mode: "insensitive" },
+            },
+            ...(/^\d{1,10}$/.test(busqueda) && Number(busqueda) <= 2_147_483_647
+              ? [{ id: Number(busqueda) }]
+              : []),
           ],
         }),
       },
       orderBy: { id: "desc" },
       take: 200,
       include: {
+        lineas: { orderBy: { id: "asc" } },
         detalles: {
           select: {
+            id: true,
+            ventaId: true,
             cantidad: true,
             nombreProducto: true,
             medicamento: { select: { nombre: true } },
@@ -69,7 +92,23 @@ export default async function RecetasPage({
         },
       },
     }),
-    prismaPrivada.receta.groupBy({ by: ["tipo"], _count: true }),
+    prismaPrivada.receta.groupBy({
+      by: ["tipo"],
+      where: alcance,
+      _count: true,
+    }),
+    puedeVerRechazos
+      ? prismaPrivada.rechazoReceta.findMany({
+          where: {
+            sucursalId,
+            referenciaDocumento: busqueda
+              ? { contains: busqueda, mode: "insensitive" }
+              : undefined,
+          },
+          orderBy: { id: "desc" },
+          take: 50,
+        })
+      : [],
   ]);
   const total = (t: string) => conteo.find((c) => c.tipo === t)?._count ?? 0;
   const hoy = hoyChile();
@@ -80,8 +119,8 @@ export default async function RecetasPage({
         <div>
           <h1>Recetas</h1>
           <span>
-            Recetas presentadas en el POS: validación por RUT del paciente,
-            médico emisor y vigencia.
+            Consulta las recetas revisadas en el POS, su referencia de archivo y
+            el saldo de cada presentación.
           </span>
         </div>
       </header>
@@ -106,8 +145,8 @@ export default async function RecetasPage({
       <section className="pos-panel">
         <form className={styles.filtros} action="/privada/recetas">
           <label>
-            Buscar por RUT, nombre o folio
-            <input name="q" defaultValue={busqueda} maxLength={40} />
+            Buscar por número, RUT, nombre, folio o referencia
+            <input name="q" defaultValue={busqueda} maxLength={120} />
           </label>
           <label>
             Tipo
@@ -130,26 +169,40 @@ export default async function RecetasPage({
                 <tr>
                   <th>Registro</th>
                   <th>Tipo</th>
-                  <th>Folio</th>
+                  <th>Documento y revisión</th>
                   <th>Paciente</th>
                   <th>Médico</th>
                   <th>Emisión</th>
                   <th>Vigencia</th>
-                  <th>Productos</th>
-                  <th>Venta</th>
+                  <th>Presentaciones y saldo</th>
+                  <th>Ventas</th>
                 </tr>
               </thead>
               <tbody>
                 {recetas.map((r) => (
                   <tr key={r.id}>
-                    <td>{fecha.format(r.creadaEn)}</td>
+                    <td>
+                      <strong>#{r.id}</strong>
+                      <small>{fecha.format(r.creadaEn)}</small>
+                    </td>
                     <td>
                       {etiquetaTipoReceta[r.tipo]}
                       <small>
                         {r.origen === "DIGITAL" ? "Digital" : "Física"}
                       </small>
                     </td>
-                    <td>{r.folio ?? "—"}</td>
+                    <td>
+                      {r.folio && <small>Folio {r.folio}</small>}
+                      {r.referenciaDocumento ? (
+                        <>
+                          <small>{r.referenciaDocumento}</small>
+                          <small>Revisada por usuario #{r.registradaPor}</small>
+                        </>
+                      ) : (
+                        <small>Registro histórico</small>
+                      )}
+                      {r.observaciones && <small>{r.observaciones}</small>}
+                    </td>
                     <td>
                       {r.pacienteNombre}
                       <small>{r.pacienteRut}</small>
@@ -166,23 +219,40 @@ export default async function RecetasPage({
                       )}
                     </td>
                     <td>
-                      {r.detalles.map((d, i) => (
-                        <small key={i}>
-                          {d.cantidad} ×{" "}
-                          {d.nombreProducto ?? d.medicamento.nombre}
-                        </small>
-                      ))}
+                      {r.lineas.length
+                        ? r.lineas.map((linea) => (
+                            <small key={linea.id}>
+                              {linea.presentacion} · Prescritas{" "}
+                              {linea.cantidadPrescrita} · Entregadas{" "}
+                              {linea.cantidadDispensada} · Saldo{" "}
+                              {linea.cantidadPrescrita -
+                                linea.cantidadDispensada}
+                            </small>
+                          ))
+                        : r.detalles.map((d) => (
+                            <small key={d.id}>
+                              {d.cantidad} ×{" "}
+                              {d.nombreProducto ?? d.medicamento.nombre}
+                            </small>
+                          ))}
                     </td>
                     <td>
-                      {r.ventaId ? (
-                        <Link
-                          href={`/privada/historial-y-reportes/${r.ventaId}`}
-                        >
-                          #{r.ventaId}
-                        </Link>
-                      ) : (
-                        "—"
-                      )}
+                      {r.ventaId || r.detalles.length
+                        ? [
+                            ...new Set([
+                              ...(r.ventaId ? [r.ventaId] : []),
+                              ...r.detalles.map((d) => d.ventaId),
+                            ]),
+                          ].map((id) => (
+                            <small key={id}>
+                              <Link
+                                href={`/privada/historial-y-reportes/${id}`}
+                              >
+                                #{id}
+                              </Link>
+                            </small>
+                          ))
+                        : "—"}
                     </td>
                   </tr>
                 ))}
@@ -193,11 +263,38 @@ export default async function RecetasPage({
           <p className="pos-empty">
             {busqueda || tipoFiltro
               ? "No hay recetas que coincidan con la búsqueda."
-              : "Todavía no se han registrado recetas. Se crean al vender productos con receta en el POS."}
+              : "Todavía no se han registrado recetas. Revísalas desde el POS."}
           </p>
         )}
         <p className="pos-footnote">Se muestran las últimas 200 recetas.</p>
       </section>
+      {rechazos.length > 0 && (
+        <section className="pos-panel" aria-labelledby="rechazos-recetas">
+          <h2 id="rechazos-recetas">Rechazos de recetas</h2>
+          <div className={styles.scroll}>
+            <table className={styles.tabla}>
+              <thead>
+                <tr>
+                  <th>Registro</th>
+                  <th>Referencia</th>
+                  <th>Motivo</th>
+                  <th>Revisó</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rechazos.map((rechazo) => (
+                  <tr key={rechazo.id}>
+                    <td>{fecha.format(rechazo.creadaEn)}</td>
+                    <td>{rechazo.referenciaDocumento}</td>
+                    <td>{rechazo.motivo}</td>
+                    <td>Usuario #{rechazo.revisadaPor}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </section>
   );
 }

@@ -3,8 +3,10 @@ import type { z } from "zod";
 import { Prisma } from "@/generated/privada/client";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { allocateFefo, aptStock, canOperate, sameAllocation } from "@/lib/fefo";
+import { branchScope, requireBranch } from "@/lib/private/branch-access";
 import { registrarSalidasControladas } from "@/lib/private/controlados";
 import { convenioDeCliente } from "@/lib/private/convenios";
+import { consumirRecetas, presentacionReceta } from "@/lib/private/recetas";
 import { stockDate } from "@/lib/private/stock-dates";
 import {
   type FefoPlan,
@@ -18,12 +20,7 @@ import {
   facturacionSchema,
   montoPos,
 } from "@/lib/validation/punto-de-venta";
-import {
-  hoyChile,
-  problemaReceta,
-  recetaExigida,
-  recetaRequerida,
-} from "@/lib/validation/recetas";
+import { recetaExigida, recetaRequerida } from "@/lib/validation/recetas";
 
 type User = {
   id: number;
@@ -36,11 +33,7 @@ async function plan(
   input: z.infer<typeof preparationSchema>,
   user: User,
 ): Promise<FefoPlan> {
-  if (
-    user.rol.nombre !== "Administrador" &&
-    user.sucursalId !== input.sucursalId
-  )
-    throw new Error("No tienes acceso a esta sucursal.");
+  requireBranch(branchScope(user), input.sucursalId);
   if (
     new Set(input.items.map((item) => item.medicamentoId)).size !==
     input.items.length
@@ -52,6 +45,7 @@ async function plan(
   if (!branch) throw new Error("Selecciona una sucursal válida.");
   const candidates: PreparedLot[] = [];
   const condiciones: string[] = [];
+  const medicamentosConReceta: FefoPlan["medicamentosConReceta"] = [];
   let total = new Prisma.Decimal(0);
   for (const item of input.items) {
     const product = await tx.medicamento.findUnique({
@@ -61,14 +55,18 @@ async function plan(
       throw new Error(
         `Producto #${item.medicamentoId} inactivo o sin precio válido.`,
       );
-    if (
-      product.condicionVenta !== "VENTA_DIRECTA" &&
-      !recetaExigida(product.condicionVenta)
-    )
+    const tipoReceta = recetaExigida(product.condicionVenta);
+    if (product.condicionVenta !== "VENTA_DIRECTA" && !tipoReceta)
       throw new Error(
         `${product.nombre}: falta clasificar su condición de venta antes de venderlo.`,
       );
     condiciones.push(product.condicionVenta);
+    if (tipoReceta)
+      medicamentosConReceta.push({
+        medicamentoId: product.id,
+        tipo: tipoReceta,
+        nombre: presentacionReceta(product),
+      });
     total = total.add(product.precioVenta.mul(item.cantidad));
     const stocks = await tx.stock.findMany({
       where: {
@@ -103,6 +101,7 @@ async function plan(
       !!branch.procedimiento &&
       canOperate(user, "fefo_excepcion"),
     recetaRequerida: recetaRequerida(condiciones),
+    medicamentosConReceta,
   };
 }
 export async function prepareSale(
@@ -117,11 +116,7 @@ export async function confirmSale(
   input: z.infer<typeof saleSchema>,
   user: User,
 ) {
-  if (
-    user.rol.nombre !== "Administrador" &&
-    user.sucursalId !== input.sucursalId
-  )
-    throw new Error("No tienes acceso a esta sucursal.");
+  requireBranch(branchScope(user), input.sucursalId);
   return prismaPrivada.$transaction(
     async (tx) => {
       const repeated = await tx.venta.findUnique({
@@ -129,6 +124,17 @@ export async function confirmSale(
         include: { detalles: true },
       });
       if (repeated) {
+        const cantidadesOriginales = new Map<number, number>();
+        for (const { medicamentoId, cantidad } of repeated.detalles)
+          cantidadesOriginales.set(
+            medicamentoId,
+            (cantidadesOriginales.get(medicamentoId) ?? 0) + cantidad,
+          );
+        const recetasOriginales = new Set(
+          repeated.detalles.flatMap((detail) =>
+            detail.recetaLineaId && detail.recetaId ? [detail.recetaId] : [],
+          ),
+        );
         if (
           repeated.usuarioId !== user.id ||
           repeated.sucursalId !== input.sucursalId ||
@@ -136,6 +142,24 @@ export async function confirmSale(
           repeated.metodoPago !== input.metodoPago ||
           !repeated.total.eq(input.totalEsperado) ||
           !repeated.descuento.eq(input.descuento) ||
+          cantidadesOriginales.size !== input.items.length ||
+          new Set(input.items.map(({ medicamentoId }) => medicamentoId))
+            .size !== input.items.length ||
+          input.items.some(
+            ({ medicamentoId, cantidad }) =>
+              cantidadesOriginales.get(medicamentoId) !== cantidad,
+          ) ||
+          recetasOriginales.size !== input.recetaIds.length ||
+          new Set(input.recetaIds).size !== input.recetaIds.length ||
+          input.recetaIds.some((id) => !recetasOriginales.has(id)) ||
+          input.lotes.some(
+            (lote) =>
+              !repeated.detalles.some(
+                (d) =>
+                  d.stockId === lote.stockId &&
+                  d.medicamentoId === lote.medicamentoId,
+              ),
+          ) ||
           repeated.tipoDocumento !== (input.documento?.tipo ?? null) ||
           (input.documento?.tipo === "FACTURA" &&
             JSON.stringify(
@@ -209,36 +233,6 @@ export async function confirmSale(
         throw new Error(
           "El descuento del convenio no coincide con el pedido. Vuelve a aplicar el convenio.",
         );
-      const errorReceta = problemaReceta(
-        input.receta,
-        current.recetaRequerida,
-        hoyChile(),
-      );
-      if (errorReceta) throw new Error(errorReceta);
-      const receta =
-        current.recetaRequerida && input.receta ? input.receta : null;
-      if (receta && receta.tipo !== "SIMPLE") {
-        const usada = await tx.receta.findFirst({
-          where: { tipo: receta.tipo, folio: receta.folio },
-          select: { ventaId: true },
-        });
-        if (usada)
-          throw new Error(
-            `La receta folio ${receta.folio} ya fue retenida${usada.ventaId ? ` en la venta #${usada.ventaId}` : ""}.`,
-          );
-      }
-      const recetaGuardada = receta
-        ? await tx.receta.create({
-            data: {
-              ...receta,
-              folio: receta.folio || null,
-              observaciones: receta.observaciones || null,
-              fechaEmision: new Date(`${receta.fechaEmision}T00:00:00Z`),
-              vigenteHasta: new Date(`${receta.vigenteHasta}T00:00:00Z`),
-              registradaPor: user.id,
-            },
-          })
-        : null;
       if (
         exception &&
         (!current.permiteExcepcion || !input.motivoExcepcion.trim())
@@ -246,6 +240,13 @@ export async function confirmSale(
         throw new Error(
           "El orden FEFO cambió. Actualiza la preparación; una excepción exige permiso, procedimiento local y motivo.",
         );
+      const recetas = await consumirRecetas(
+        tx,
+        input.sucursalId,
+        input.recetaIds,
+        current.medicamentosConReceta,
+        input.items,
+      );
       const details: Prisma.DetalleVentaUncheckedCreateWithoutVentaInput[] = [];
       for (const chosen of input.lotes) {
         const candidate = current.aptos.find(
@@ -284,10 +285,7 @@ export async function confirmSale(
           );
         const subtotal = product.precioVenta!.mul(chosen.cantidad);
         details.push({
-          recetaId:
-            recetaGuardada && recetaExigida(product.condicionVenta)
-              ? recetaGuardada.id
-              : null,
+          ...recetas.get(product.id),
           medicamentoId: product.id,
           nombreProducto: product.nombre,
           loteId: stock.loteId,
@@ -346,9 +344,9 @@ export async function confirmSale(
             motivo: `Salida FEFO${exception ? ` · Excepción: ${input.motivoExcepcion}` : ""} · ${stockDate(new Date())}`,
           },
         });
-      if (recetaGuardada)
-        await tx.receta.update({
-          where: { id: recetaGuardada.id },
+      if (input.recetaIds.length)
+        await tx.receta.updateMany({
+          where: { id: { in: input.recetaIds }, ventaId: null },
           data: { ventaId: sale.id },
         });
       await registrarSalidasControladas(
@@ -356,7 +354,6 @@ export async function confirmSale(
         {
           id: sale.id,
           usuarioId: user.id,
-          recetaId: recetaGuardada?.id ?? null,
         },
         details,
       );

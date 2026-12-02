@@ -1,5 +1,5 @@
 "use client";
-import { ShoppingCart } from "lucide-react";
+import { HeartPulse, ShoppingCart } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -36,7 +36,8 @@ export function AppNavbar({
 }: Props) {
   const pharmacy = pharmacies[selected];
   const pathname = usePathname();
-  const puntoDeVenta = `/${selected}/punto-de-venta`;
+  const { href, label } = pharmacy.operation;
+  const OperationIcon = selected === "privada" ? ShoppingCart : HeartPulse;
   const [navOpen, setNavOpen] = useState(false);
   const navTrigger = useRef<HTMLButtonElement>(null);
   const navMenu = useRef<HTMLDivElement>(null);
@@ -85,12 +86,12 @@ export function AppNavbar({
       <div className={styles.navbarEnd}>
         {canUsePos && (
           <Link
-            href={puntoDeVenta}
+            href={href}
             className={styles.posLink}
-            aria-current={pathname === puntoDeVenta ? "page" : undefined}
+            aria-current={pathname === href ? "page" : undefined}
           >
-            <ShoppingCart size={18} aria-hidden="true" />
-            <span>POS</span>
+            <OperationIcon size={18} aria-hidden="true" />
+            <span>{label}</span>
           </Link>
         )}
         {user && <NotificationsMenu pharmacy={selected} userId={user.id} />}

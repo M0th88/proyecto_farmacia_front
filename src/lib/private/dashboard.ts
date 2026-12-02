@@ -13,7 +13,7 @@ import type { DashboardData } from "@/lib/types/panel";
 export async function dashboardSnapshot(
   db?: PharmacyDb,
   access = { sales: true, inventory: true },
-  scope?: { sucursalId: number; diasAlerta: number },
+  scope?: { sucursalId: number; diasAlerta?: number },
 ): Promise<DashboardData> {
   const now = new Date();
   const today = stockDate(now);
@@ -58,7 +58,11 @@ export async function dashboardSnapshot(
         ? db.venta.findMany(salesQuery)
         : prismaPrivada.venta.findMany({
             ...salesQuery,
-            where: { ...salesQuery.where, estado: "CONFIRMADA" },
+            where: {
+              ...salesQuery.where,
+              estado: "CONFIRMADA",
+              sucursalId: scope?.sucursalId,
+            },
           }),
     !access.inventory
       ? []

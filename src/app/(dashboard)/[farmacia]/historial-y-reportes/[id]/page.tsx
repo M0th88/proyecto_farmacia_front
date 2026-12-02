@@ -5,6 +5,7 @@ import { pharmacies } from "@/lib/auth/pharmacies";
 import { resolvePharmacy } from "@/lib/auth/pharmacy-scope";
 import { requirePharmacyUser } from "@/lib/auth/session";
 import { pharmacyDb } from "@/lib/db/pharmacy-db";
+import { branchScope } from "@/lib/private/branch-access";
 import { roleHasPermission } from "@/lib/private/permissions";
 import { mediosPago } from "@/lib/types/punto-de-venta";
 import {
@@ -30,7 +31,8 @@ export default async function DocumentoVentaPage({
   }>;
 }) {
   const pharmacy = await resolvePharmacy(params);
-  const { rol } = await requirePharmacyUser(pharmacy);
+  const user = await requirePharmacyUser(pharmacy);
+  const { rol } = user;
   const puedeVerHistorial = roleHasPermission(rol, "ventas");
   const puedeUsarPos = roleHasPermission(rol, "pos");
   const [{ id }, { imprimir, cobro }] = await Promise.all([
@@ -40,7 +42,10 @@ export default async function DocumentoVentaPage({
   const numeroVenta = Number(id);
   if (!/^\d{1,10}$/.test(id) || numeroVenta < 1 || numeroVenta > 2_147_483_647)
     notFound();
-  const where: { id: number; claveOperacion?: string } = { id: numeroVenta };
+  const where: { id: number; claveOperacion?: string; sucursalId?: number } = {
+    id: numeroVenta,
+    ...(pharmacy === "privada" && { sucursalId: branchScope(user) }),
+  };
   if (!puedeVerHistorial) {
     const comprobantePos = z.uuid().safeParse(cobro);
     if (!puedeUsarPos || !comprobantePos.success)
@@ -94,7 +99,9 @@ export default async function DocumentoVentaPage({
               </Link>
             )}
             {puedeUsarPos && (
-              <Link href={`/${pharmacy}/punto-de-venta`}>Ir al POS</Link>
+              <Link href={pharmacies[pharmacy].operation.href}>
+                {pharmacy === "privada" ? "Ir al POS" : "Ir a Dispensación"}
+              </Link>
             )}
           </p>
         </div>

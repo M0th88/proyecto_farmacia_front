@@ -5,6 +5,7 @@ import {
   resolvePharmacy,
 } from "@/lib/auth/pharmacy-scope";
 import { prismaPrivada as db } from "@/lib/db/prisma-privada";
+import { branchScope } from "@/lib/private/branch-access";
 import { EmptyPrivateSection } from "../_components/empty-private-section";
 import { Compras } from "./_components/compras";
 
@@ -12,7 +13,7 @@ export const instant = false;
 
 export default async function ComprasPage({ params }: PharmacyParams) {
   const pharmacy = await resolvePharmacy(params);
-  await requirePharmacySection(pharmacy, "/compras");
+  const user = await requirePharmacySection(pharmacy, "/compras");
   if (pharmacy !== "privada")
     return <EmptyPrivateSection params={params} title="Compras" />;
   await connection();
@@ -36,7 +37,7 @@ export default async function ComprasPage({ params }: PharmacyParams) {
       select: { id: true, nombre: true, concentracion: true },
     }),
     db.ubicacionInventario.findMany({
-      where: { sucursalId: { not: null } },
+      where: { sucursalId: branchScope(user) ?? { not: null } },
       orderBy: { nombre: "asc" },
       select: {
         id: true,

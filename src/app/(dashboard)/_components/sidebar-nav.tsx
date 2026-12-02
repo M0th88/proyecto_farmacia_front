@@ -57,8 +57,7 @@ const groups: NavGroup[] = [
         href: "/generador-de-etiquetas",
       },
       { label: "Otros Productos", href: "/otros-productos" },
-      { label: "Sucursales", href: "/sucursales" },
-      { label: "Ubicaciones", href: "/ubicaciones" },
+      { label: "Sucursales y Ubicaciones", href: "/sucursales-y-ubicaciones" },
       { label: "Cuarentena Sanitaria", href: "/cuarentena-sanitaria" },
       {
         label: "Cuarentena Transitoria",

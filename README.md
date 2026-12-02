@@ -122,7 +122,7 @@ El lateral abre sus grupos por defecto. Cada grupo se puede plegar y el enlace d
 | Almacén | Stocks y Lotes | `/privada/stocks-y-lotes` |
 | Almacén | Generador de etiquetas | `/privada/generador-de-etiquetas` |
 | Almacén | Otros Productos | `/privada/otros-productos` |
-| Almacén | Ubicaciones | `/privada/ubicaciones` |
+| Almacén | Sucursales y Ubicaciones | `/privada/sucursales-y-ubicaciones` |
 | Almacén | Cuarentena Sanitaria | `/privada/cuarentena-sanitaria` |
 | Almacén | Cuarentena Transitoria | `/privada/cuarentena-transitoria` |
 | Segregación de Productos | Segregar Productos | `/privada/segregar-productos` |
@@ -175,6 +175,17 @@ Usuarios y Roles aparecen por separado en el sidebar, en ese orden. Las rutas an
 Los componentes exclusivos están en `usuarios/_components` y `roles/_components`. La tabla y los estilos compartidos están en `src/components/data-table.tsx` y `src/components/admin-table.module.css`. Radix proporciona los modales y menús; React Hook Form y Zod validan los formularios y Sonner muestra las notificaciones.
 
 Las API de usuarios y roles mantienen la respuesta de array sin parámetros. Con `?page=0` devuelven `{ data, totalRows, nextPage }` y admiten `pageSize`, `search`, `sort` y `direction`. Todas las operaciones requieren Administrador. No se puede modificar ni eliminar el rol Administrador, asignar permisos administrativos a otros roles ni eliminar roles con usuarios asignados. Las claves de permisos existentes se conservan.
+
+En Privada, **Usuarios → Mostrar solo usuarios sin sucursal asignada** lista las cuentas de trabajadores pendientes. El administrador asigna el local desde Editar. Una cuenta antigua sin asignación conserva su perfil y puede desactivarse. Para activarla u operar en un local debe tener una sucursal válida. El Administrador tiene alcance en todos los locales.
+
+| Tipo de acceso | Permisos y alcance en Privada |
+| --- | --- |
+| Consulta | `ventas` para historial y comprobantes, `inventario` para stock y cuarentena, y los permisos de cada vista de reportes. Las consultas operativas devuelven los registros del local asignado. |
+| Ejecución | `pos` para preparar y confirmar ventas, `inventario` para operaciones de stock, `compras` para recepción y devoluciones a proveedor, y `caja` para el turno propio. Los destinos y existencias que participan en la operación deben pertenecer al local del operador. |
+| Aprobación | `inventario_liberar` para resolver cuarentena y conciliaciones, `ventas_anular` para anular y `devoluciones` para recibir devoluciones de ventas. Los cambios en lotes compartidos entre locales requieren intervención del Administrador. |
+| Exportación | Cada reporte verifica su permiso. Las exportaciones de ventas, productos vendidos, inventario y recetas aplican el mismo alcance por local. |
+
+El catálogo maestro, las órdenes de compra, las alertas sanitarias de retiro y el libro de controlados son registros compartidos de Privada con permisos propios. Los registros históricos de venta o inventario sin sucursal identificable quedan disponibles al Administrador, según los permisos existentes de cada sección. Asistencial conserva su modelo de permisos sin asignación por sucursal.
 
 `node scripts/test-roles.mjs` verifica la API de roles con una base simulada, sin modificar datos reales. `scripts/test-users.mjs` mantiene las pruebas HTTP de usuarios, recibiendo credenciales administradoras por stdin.
 
@@ -243,6 +254,8 @@ En Almacén, abre **Generador de etiquetas** o elige **Etiqueta de código de ba
 
 La pantalla permite seleccionar varios productos, asociar lote y ubicación existentes, completar datos opcionales del envase y elegir copias y orientación por fila. **Imprimir** abre el diálogo del navegador con las etiquetas preparadas.
 
+**Sucursales y Ubicaciones** concentra la configuración de locales y las bodegas o vitrinas asociadas. Las rutas anteriores `/sucursales` y `/ubicaciones` redirigen a `/sucursales-y-ubicaciones` dentro de cada farmacia. La gestión con FEFO está disponible en Privada.
+
 
 ### Aislamiento y superadministración
 
@@ -254,11 +267,13 @@ Configura `SUPERADMIN_EMAIL` y `SUPERADMIN_RUT` con la identidad autorizada. El 
 
 ### Recetas en el POS
 
-Los productos con condición `RECETA_SIMPLE`, `RECETA_RETENIDA` o `RECETA_CHEQUE` ya pueden venderse; solo `SIN_CLASIFICAR` sigue bloqueado. Al agregarlos, el POS muestra el formulario **Receta médica** con la receta más exigente del carrito (cheque cubre retenida y simple). Se registran tipo, formato (física/digital), folio, RUT y nombre de paciente y médico, emisión y vigencia.
+En Farmacia Privada, un usuario con `pos` y **Revisar recetas en el POS** (`recetas_validar`) transcribe las líneas prescritas, selecciona la presentación exacta del catálogo y confirma la revisión del original. En Roles, el Administrador puede otorgar este permiso a los responsables autorizados. El registro guarda fecha, usuario y referencia única al original, sea un código de archivo físico o un identificador digital. Los rechazos conservan referencia y motivo. La revisión se registra localmente. [Buenas prácticas de dispensación del ISP](https://www.ispch.gob.cl/wp-content/uploads/2025/09/RECOMENDACIONES-BUENAS-PRACTICAS-DE-DISPENSACION.pdf#page=9).
 
-`POST /api/privada/ventas` acepta `receta` y la valida en la misma transacción de la venta (`src/lib/validation/recetas.ts`): RUT con módulo 11, receta vigente hoy en Chile, emisión no futura, vigencia máxima (simple 180 días, retenida y cheque 30 días; parámetros del simulador), folio obligatorio en retenida/cheque y no reutilizable porque la receta queda retenida, y en retenida/cheque el médico no puede ser el paciente. `POST /api/privada/ventas/preparar` informa `recetaRequerida`. Cada `DetalleVenta` de un producto con receta guarda su `recetaId`.
+El POS puede buscar una receta revisada por número interno y RUT del paciente dentro de la sucursal seleccionada. Se utiliza una receta por tipo exigido en el carrito y todas corresponden al mismo paciente. Las cantidades se registran en presentaciones del catálogo. En el simulador, una receta simple admite parciales con autorización expresa del revisor. Retenida y cheque requieren un único despacho completo. Las vigencias actuales son parámetros del simulador y la validación automática de documentos digitales queda para una integración posterior.
 
-`/privada/recetas` lista las recetas recibidas con búsqueda por RUT, nombre o folio y filtro por tipo. Permiso `recetas`, `controlados` o `pos`.
+`POST /api/privada/ventas` acepta `recetaIds`. El servidor verifica el alcance, vigencia, tipo, presentación y saldo. Actualiza el saldo y el stock FEFO dentro de la misma transacción y enlaza cada detalle con `recetaId` y `recetaLineaId`. Reintentar la misma venta devuelve el comprobante original. Las anulaciones mantienen el saldo dispensado, de acuerdo con el flujo actual de anulación sin reincorporación física. La migración `202612020001_recetas_por_linea` es aditiva y se aplica en Privada.
+
+`/privada/recetas` permite consultar por número, RUT, nombre, folio o referencia. Muestra las cantidades prescritas y entregadas, el saldo y las ventas asociadas. Las recetas históricas se consultan con sus datos y ventas originales.
 
 ### Libro de estupefacientes y psicotrópicos
 
@@ -270,7 +285,7 @@ APIs: `POST /api/privada/libro-controlados` (apertura, entrada o ajuste) y `POST
 
 Historial y Reportes incluye **Exportar reportes** en Excel (`exceljs`) y PDF (`jspdf`): ventas, productos vendidos, inventario por lote, stock por categoría y, en Privada, recetas recibidas y libro de controlados. `GET /api/[farmacia]/reportes/[tipo]?formato=xlsx|pdf&desde=AAAA-MM-DD&hasta=AAAA-MM-DD` aplica los permisos de cada reporte; las ventas antiguas sin desglose de IVA se recalculan con la fórmula del POS.
 
-`node scripts/test-recetas.mjs` verifica las reglas de recetas sin base de datos. `scripts/test-fefo-integration.mjs` cubre ahora la exigencia de receta en la venta.
+`node scripts/test-recetas.mjs` verifica las reglas de recetas sin base de datos. `node scripts/test-fefo-integration.mjs` comprueba revisión y rechazo, presentación incorrecta, saldo parcial, reintentos y concurrencia en PostgreSQL local.
 
 ### Convenios de descuento
 
@@ -291,6 +306,10 @@ Clasifica la condición de venta de los medicamentos `SIN_CLASIFICAR` según la 
 
 La farmacia asistencial no vende: **entrega sin costo** a pacientes inscritos en programas de salud. El menú de Asistencial muestra el grupo **Dispensación CESFAM**; Recetas, Libro de Controlados y Convenios quedan solo en Privada.
 
+El acceso **Dispensación** del navbar abre `/asistencial/dispensacion`. Las rutas anteriores `/asistencial/punto-de-venta` y `/asistencial/pos` redirigen a esa página. El Panel muestra las dispensaciones y unidades entregadas de los últimos 14 días para quienes tienen permiso de dispensación o indicadores.
+
+Las ventas asistenciales anteriores siguen disponibles en **Historial y Reportes**, incluyendo búsqueda por número, documentos y exportaciones según los permisos existentes. `GET /api/asistencial/ventas` conserva la consulta y `POST` y `PATCH` responden `405`. Las nuevas entregas se registran con `POST /api/asistencial/dispensaciones`.
+
 | Ruta | Qué hace | Permiso |
 | --- | --- | --- |
 | `/asistencial/dispensacion` | Busca al paciente por RUT, elige el programa, muestra cuota del mes, entregado y stock; registra receta (médico, fecha, folio) y quién retira (titular o tercero con RUT y parentesco) | `pos` |
@@ -298,7 +317,11 @@ La farmacia asistencial no vende: **entrega sin costo** a pacientes inscritos en
 | `/asistencial/programas` | Programas GES/crónicos con sus medicamentos y cuota mensual por paciente | sesión |
 | `/asistencial/remesas` | Recepción de remesas CENABAST por guía de despacho: lote, vencimiento, cantidad y ubicación | `inventario` |
 
-Reglas (`src/lib/asistencial/dispensacion.ts`, `src/lib/validation/dispensacion.ts`): inscripción vigente y programa activo; el medicamento debe pertenecer al programa; lo entregado en el mes calendario de Chile más lo pedido no puede superar la cuota; receta con RUT de médico válido, no futura y de hasta 180 días (parámetro del simulador); salida FEFO desde los lotes vigentes más próximos a vencer; transacción serializable e idempotente por `claveOperacion`. Una remesa rechaza guías repetidas, lotes vencidos y lotes existentes con otro vencimiento.
+Reglas (`src/lib/asistencial/dispensacion.ts`, `src/lib/validation/dispensacion.ts`): inscripción vigente y programa activo; el medicamento debe pertenecer al programa; lo entregado en el mes calendario de Chile más lo pedido no puede superar la cuota; receta con RUT de médico válido, no futura y de hasta 180 días (parámetro del simulador).
+
+La ficha y la confirmación usan el mismo saldo apto: medicamentos activos, lotes vigentes y unidades fuera de cuarentena. El lote es apto hasta que termina su fecha de vencimiento en Chile. FEFO ordena por el día de vencimiento y desempata por ID de stock. La confirmación revalida el lote y el saldo antes del descuento dentro de una transacción serializable. Reintentar con la misma `claveOperacion`, el mismo operador y los mismos datos devuelve el número original. Una clave que corresponde a otra entrega devuelve `409`.
+
+Una remesa rechaza guías repetidas, lotes cuyo vencimiento es hoy o anterior y lotes existentes con otro vencimiento.
 
 APIs: `GET|POST /api/asistencial/pacientes`, `POST /api/asistencial/pacientes/inscripciones`, `POST /api/asistencial/dispensaciones`, `POST /api/asistencial/remesas`. Cada paciente registra su **previsión** (Fonasa, Isapre, Capredena, Dipreca o particular) y, si es Fonasa, su **tramo A–D**; la ficha de dispensación lo muestra y avisa si el paciente no es Fonasa o no tiene previsión registrada (no bloquea la entrega). Requiere las migraciones `202611270001_dispensacion_asistencial` y `202611270002_prevision_paciente` (solo agregan tablas y columnas opcionales).
 
@@ -306,6 +329,7 @@ APIs: `GET|POST /api/asistencial/pacientes`, `POST /api/asistencial/pacientes/in
 npm run demo:asistencial              # simula
 npm run demo:asistencial -- --apply   # arsenal de crónicos, 5 programas, 8 pacientes y una remesa CENABAST
 node scripts/test-dispensacion.mjs    # reglas sin base de datos
+node scripts/test-dispensacion-integration.mjs    # HTTP y concurrencia en localhost:3000
 ```
 
 ## Abastecimiento y caja (Farmacia Privada)

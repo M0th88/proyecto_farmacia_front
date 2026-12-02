@@ -55,6 +55,7 @@ const profile = {
   email: "VALIDO@EXAMPLE.CL",
   telefono: "+56 9 1234 5678",
   rolId: 2,
+  sucursalId: 1,
   activo: true,
   password: "Clave1!a",
 };
@@ -130,7 +131,10 @@ const apiDeps = {
   },
   "@/lib/db/prisma-privada": {
     prismaPrivada: {
-      rol: { findUnique: async () => ({ id: 2 }) },
+      rol: { findUnique: async () => ({ id: 2, nombre: "Bodega" }) },
+      sucursal: {
+        findUnique: async ({ where }) => (where.id === 1 ? { id: 1 } : null),
+      },
       usuario: {
         create: async ({ data }) => {
           const user = {
@@ -167,6 +171,7 @@ const apiDeps = {
 };
 const api = load("../src/app/api/[farmacia]/admin/usuarios/route.ts", {
   ...apiDeps,
+  "@/lib/auth/confirm-deletion": {},
   "@/lib/auth/identity": identity,
   "@/lib/auth/pharmacy-route": {
     pharmacyRoute: (handler) => (request) =>
@@ -189,6 +194,8 @@ for (const changes of [
   { telefono: "123" },
   { password: "debil" },
   { password: "" },
+  { sucursalId: null },
+  { sucursalId: 99 },
 ])
   assert.equal(
     (await api.POST(request("POST", { ...profile, ...changes }))).status,
@@ -217,6 +224,20 @@ assert.equal(
 );
 assert.equal(hashes, 1);
 assert.equal(users[0].telefono, "+56221234567");
+users[0].sucursalId = null;
+assert.equal(
+  (await api.PATCH(request("PATCH", { id: 10, activo: false }))).status,
+  200,
+);
+assert.equal(
+  (await api.PATCH(request("PATCH", { id: 10, activo: true }))).status,
+  400,
+);
+assert.equal(
+  (await api.PATCH(request("PATCH", { id: 10, activo: true, sucursalId: 1 })))
+    .status,
+  200,
+);
 admin = false;
 assert.equal((await api.POST(request("POST", profile))).status, 403);
 let ownSession = {

@@ -56,11 +56,17 @@ const routeDependencies = {
   "@/lib/auth/session": { getPharmacyUser: async () => sessionUser },
   "@/lib/private/permissions": permissions,
 };
+let salesWhere;
 const privateRouteDependencies = {
   "@/lib/db/prisma-privada": {
     prismaPrivada: {
       medicamento: { findMany: async () => [] },
-      venta: { findMany: async () => [] },
+      venta: {
+        findMany: async ({ where }) => {
+          salesWhere = where;
+          return [];
+        },
+      },
     },
   },
   "@/lib/private/auth": { currentPrivateUser: async () => sessionUser },
@@ -128,6 +134,13 @@ sessionUser.rol = {
   nombre: "Cajero",
   permisos: ["inicio", "pos", "caja", "ventas"],
 };
+const sinSucursal = await catalog.GET(catalogRequest());
+assert.equal(sinSucursal.status, 403);
+assert.match((await sinSucursal.json()).error, /no tiene sucursal asignada/);
+assert.equal(await salesStatus("GET"), 403);
+sessionUser.sucursalId = 2;
+assert.equal((await catalog.GET(catalogRequest())).status, 403);
+sessionUser.sucursalId = 1;
 await requirePharmacySection("privada", "/punto-de-venta");
 await requirePharmacySection("privada", "/caja-del-dia");
 await assert.rejects(
@@ -136,6 +149,7 @@ await assert.rejects(
 );
 assert.equal((await catalog.GET(catalogRequest())).status, 200);
 assert.equal(await salesStatus("GET"), 200);
+assert.equal(salesWhere.sucursalId, 1);
 assert.equal(await salesStatus("POST"), 400);
 
 sessionUser.rol = { nombre: "Vendedor", permisos: ["pos"] };
@@ -149,6 +163,7 @@ assert.equal(await salesStatus("POST"), 403);
 sessionUser.rol = { nombre: "Administrador", permisos: [] };
 await requirePharmacySection("privada", "/roles");
 assert.equal(await salesStatus("GET"), 200);
+assert.equal(salesWhere.sucursalId, undefined);
 
 const requiredFields = roleProfileSchema.safeParse({
   nombre: "",
@@ -216,6 +231,20 @@ const db = {
   },
 };
 const route = load("../src/app/api/[farmacia]/admin/roles/route.ts", {
+  "@/lib/auth/confirm-deletion": load("../src/lib/auth/confirm-deletion.ts", {
+    "server-only": {},
+    "./session": {
+      getPharmacyUser: async () => ({
+        id: 99,
+        email: "admin@example.test",
+        rol: { nombre: admin ? "Administrador" : "Cajero" },
+      }),
+    },
+    "./credentials": {
+      checkCredentials: async (_pharmacy, _email, password) =>
+        password === "contraseña-de-prueba" ? { userId: 99 } : {},
+    },
+  }),
   "@/lib/auth/pharmacy-route": {
     pharmacyRoute: (handler) => (request) =>
       handler(request, "privada", { rol: db }),
@@ -234,7 +263,11 @@ async function api(method, body, query = "") {
       ...(body
         ? {
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
+            body: JSON.stringify(
+              method === "DELETE"
+                ? { password: "contraseña-de-prueba", ...body }
+                : body,
+            ),
           }
         : {}),
     }),

@@ -131,6 +131,12 @@ const tx = {
     },
   },
   stock: {
+    findMany: async ({ where }) =>
+      state.stocks
+        .filter(({ loteId }) => loteId === where.loteId)
+        .map((stock) => ({
+          ubicacion: state.locations.find(({ id }) => id === stock.ubicacionId),
+        })),
     findUnique: async ({ where }) => {
       const stock = state.stocks.find((item) => item.id === where.id);
       return stock
@@ -485,12 +491,14 @@ assert.equal(
   0,
 );
 let user = null;
+const branchAccess = load("../src/lib/private/branch-access.ts");
 const editService = load("../src/lib/private/edit-stock-fefo.ts", {
   ...deps,
   "@/generated/privada/client": {
     Prisma: { TransactionIsolationLevel: { Serializable: "Serializable" } },
   },
   "./stock-dates": dates,
+  "@/lib/private/branch-access": branchAccess,
 });
 const stockTypes = load("../src/lib/types/stock-y-lotes.ts");
 const route = load("../src/app/api/[farmacia]/stock-y-lotes/_privada.ts", {
@@ -501,6 +509,7 @@ const route = load("../src/app/api/[farmacia]/stock-y-lotes/_privada.ts", {
   "@/lib/private/stock-dates": dates,
   "@/lib/types/stock-y-lotes": stockTypes,
   "@/lib/private/edit-stock-fefo": editService,
+  "@/lib/private/branch-access": branchAccess,
 });
 const request = (method, body, query = "") =>
   new Request(`http://localhost:3000/api/privada/stock-y-lotes${query}`, {
@@ -516,6 +525,8 @@ assert.equal((await route.GET(request("GET"))).status, 403);
 user = { id: 7, rol: { nombre: "Vendedor", permisos: ["catalogo"] } };
 assert.equal((await route.POST(request("POST", entry))).status, 403);
 user = { id: 7, rol: { nombre: "Bodega", permisos: ["inventario"] } };
+assert.equal((await route.GET(request("GET"))).status, 403);
+user.sucursalId = 1;
 assert.equal(
   (await route.POST(request("POST", { ...entry, cantidad: -1 }))).status,
   410,
@@ -541,6 +552,9 @@ const edit = {
   motivo: "Conteo físico",
 };
 assert.equal((await route.DELETE(request("DELETE", edit))).status, 405);
+user.sucursalId = 2;
+assert.equal((await route.PATCH(request("PATCH", edit))).status, 403);
+user.sucursalId = 1;
 assert.equal((await route.PATCH(request("PATCH", edit))).status, 200);
 assert.equal(state.stocks.find((stock) => stock.id === 1).cantidad, 2);
 assert.equal(state.movements.at(-1).tipo, "AJUSTE");

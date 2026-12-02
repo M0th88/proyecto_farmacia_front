@@ -183,6 +183,52 @@ assert.equal(
 );
 assert.deepEqual(clients.privada.rows, []);
 assert.deepEqual(clients.asistencial.rows, ["asistencial"]);
+
+clients.asistencial.venta = {
+  findMany: async () => [
+    {
+      id: 42,
+      creadaEn: new Date("2026-11-01T12:00:00Z"),
+      metodoPago: "EFECTIVO",
+      total: 1000,
+      detalles: [],
+    },
+  ],
+};
+cookies.set("farmacia_asistencial_session", {
+  value: session.createSessionToken("asistencial", 2, false),
+});
+const sales = load("../src/app/api/[farmacia]/ventas/route.ts", {
+  "@/lib/auth/pharmacy-route": { pharmacyRoute },
+  "@/lib/auth/session": session,
+  "@/lib/private/permissions": load("../src/lib/private/permissions.ts"),
+  "./_privada": {
+    POST: async (request) =>
+      Response.json(await request.json(), { status: 201 }),
+  },
+});
+async function ventas(farmacia, method, body) {
+  const request = new Request(`http://localhost:3000/api/${farmacia}/ventas`, {
+    method,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return sales[method](request, { params: Promise.resolve({ farmacia }) });
+}
+const history = await ventas("asistencial", "GET");
+assert.equal(history.status, 200);
+assert.equal((await history.json())[0].id, 42);
+const sale = {
+  metodoPago: "DEBITO",
+  items: [{ medicamentoId: 1, cantidad: 1 }],
+};
+for (const method of ["POST", "PATCH"]) {
+  const denied = await ventas("asistencial", method, sale);
+  assert.equal(denied.status, 405);
+  assert.equal(denied.headers.get("Allow"), "GET, HEAD, OPTIONS");
+}
+const privateSale = await ventas("privada", "POST", sale);
+assert.equal(privateSale.status, 201);
+assert.deepEqual(await privateSale.json(), sale);
 console.log(
   "Farmacias: identidades, sesiones y operaciones aisladas verificadas.",
 );

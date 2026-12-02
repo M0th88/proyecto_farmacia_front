@@ -109,6 +109,8 @@ export const POST = pharmacyRoute(async (request, pharmacy, db) => {
   if (
     !parsed.success ||
     restricted(parsed.data.permisos) ||
+    (pharmacy !== "privada" &&
+      parsed.data.permisos.includes("recetas_validar")) ||
     parsed.data.nombre === "Administrador"
   )
     return Response.json(
@@ -146,6 +148,8 @@ export const PATCH = pharmacyRoute(async (request, pharmacy, db) => {
   if (
     !parsed.success ||
     restricted(parsed.data.permisos) ||
+    (pharmacy !== "privada" &&
+      parsed.data.permisos.includes("recetas_validar")) ||
     parsed.data.nombre === "Administrador"
   )
     return Response.json({ error: "Permisos inválidos." }, { status: 400 });

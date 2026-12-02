@@ -1,18 +1,24 @@
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { aptStock, canOperate } from "@/lib/fefo";
 import { currentPrivateUser } from "@/lib/private/auth";
+import {
+  BranchAccessError,
+  branchScope,
+  requireBranch,
+} from "@/lib/private/branch-access";
 
 export async function GET(request: Request) {
   const branchId = Number(new URL(request.url).searchParams.get("sucursalId"));
   const user = await currentPrivateUser();
   if (!user || !canOperate(user, "pos"))
     return Response.json({ error: "Debes iniciar sesión." }, { status: 401 });
-  if (user.rol.nombre !== "Administrador" && user.sucursalId !== branchId)
+  if (!Number.isSafeInteger(branchId) || branchId <= 0)
     return Response.json(
-      { error: "No tienes acceso a esta sucursal." },
-      { status: 403 },
+      { error: "Selecciona una sucursal válida." },
+      { status: 400 },
     );
   try {
+    requireBranch(branchScope(user), branchId);
     const medicamentos = await prismaPrivada.medicamento.findMany({
       where: { activo: true },
       include: {
@@ -20,6 +26,7 @@ export async function GET(request: Request) {
         lotes: {
           include: {
             stocks: {
+              where: { ubicacion: { sucursalId: branchId } },
               select: {
                 cantidad: true,
                 cantidadBloqueada: true,
@@ -64,6 +71,7 @@ export async function GET(request: Request) {
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
+    if (error instanceof BranchAccessError) return error.toResponse();
     console.error("Catálogo privado:", error);
     return Response.json(
       { error: "No se pudo cargar el catálogo." },

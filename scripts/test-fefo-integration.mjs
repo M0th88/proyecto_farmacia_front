@@ -81,18 +81,30 @@ assert.equal(
   false,
 );
 
+const database = new URL(process.env.DATABASE_URL_PRIVADA);
+assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(database.hostname));
+assert.equal(database.pathname, "/farmacia_privada");
 const db = new pg.Client({
-  connectionString: process.env.DATABASE_URL_PRIVADA,
+  connectionString: database.toString(),
+  connectionTimeoutMillis: 4000,
 });
 await db.connect();
 const name = `FEFO-TEST-${randomUUID()}`;
-let userId, roleId, productId, branchId, locationId;
+let userId,
+  roleId,
+  productId,
+  branchId,
+  locationId,
+  otherBranchId,
+  otherLocationId;
+let otherProductId;
 let cookie;
 const rows = async (query, values = []) => (await db.query(query, values)).rows;
 const first = async (query, values = []) => (await rows(query, values))[0];
 async function api(path, body, method = "POST", expected = 200) {
   const response = await fetch(`http://localhost:3000/api/privada/${path}`, {
     method,
+    signal: AbortSignal.timeout(60_000),
     headers: { cookie, "Content-Type": "application/json" },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
@@ -102,6 +114,10 @@ async function api(path, body, method = "POST", expected = 200) {
   return { status: response.status, data };
 }
 try {
+  assert.ok(
+    (await first(`SELECT to_regclass('public."RecetaLinea"') AS tabla`)).tabla,
+    "Aplica la migración local de recetas por línea antes de la prueba.",
+  );
   roleId = (
     await first(
       'INSERT INTO "Rol" (nombre,permisos) VALUES ($1,$2) RETURNING id',
@@ -129,10 +145,29 @@ try {
     )
   ).id;
   cookie = `farmacia_privada_session=${jwt.sign({}, process.env.JWT_SECRET, { subject: String(userId), issuer: "farmacia-privada", audience: "farmacia-privada", expiresIn: "10m" })}`;
+  assert.match(
+    (await api("fefo?meta=1", undefined, "GET", 403)).data.error,
+    /no tiene sucursal asignada/,
+  );
   branchId = (
     await first(
       'INSERT INTO "Sucursal" (nombre,"alertasDias") VALUES ($1,$2) RETURNING id',
       [name, [7, 30]],
+    )
+  ).id;
+  await db.query('UPDATE "Usuario" SET "sucursalId"=$1 WHERE id=$2', [
+    branchId,
+    userId,
+  ]);
+  otherBranchId = (
+    await first('INSERT INTO "Sucursal" (nombre) VALUES ($1) RETURNING id', [
+      `${name}-otra`,
+    ])
+  ).id;
+  otherLocationId = (
+    await first(
+      'INSERT INTO "UbicacionInventario" (nombre,tipo,"sucursalId") VALUES ($1,\'BODEGA\',$2) RETURNING id',
+      [`${name}-otra`, otherBranchId],
     )
   ).id;
   locationId = (
@@ -148,6 +183,39 @@ try {
     )
   ).id;
   const metadata = await api("fefo", undefined, "GET");
+  assert.deepEqual(
+    metadata.data.sucursales.map(({ id }) => id),
+    [branchId],
+  );
+  assert.ok(
+    !metadata.data.ubicaciones.some(({ id }) => id === otherLocationId),
+  );
+  await api(`catalogo?sucursalId=${branchId}`, undefined, "GET");
+  await api(`catalogo?sucursalId=${otherBranchId}`, undefined, "GET", 403);
+  await api(
+    "ventas/preparar",
+    {
+      sucursalId: otherBranchId,
+      items: [{ medicamentoId: productId, cantidad: 1 }],
+    },
+    "POST",
+    403,
+  );
+  const otraVenta = await first(
+    `INSERT INTO "Venta" ("metodoPago",total,"sucursalId","usuarioId") VALUES ('EFECTIVO',123,$1,$2) RETURNING id`,
+    [otherBranchId, userId],
+  );
+  await api(
+    "ventas",
+    { id: otraVenta.id, motivo: "Prueba de alcance" },
+    "PATCH",
+    409,
+  );
+  assert.ok(
+    !(await api("ventas", undefined, "GET")).data.some(
+      ({ id }) => id === otraVenta.id,
+    ),
+  );
   assert.ok(
     metadata.data.sucursales.some((b) => b.id === branchId),
     "Application must use the same test database",
@@ -449,6 +517,7 @@ try {
   ]) {
     const response = await fetch(`http://localhost:3000/privada/${path}`, {
       headers: { cookie },
+      signal: AbortSignal.timeout(60_000),
     });
     assert.equal(response.status, 200, `Page ${path} must compile and render`);
     const html = await response.text();
@@ -463,6 +532,7 @@ try {
   );
   // Con receta: la preparación informa la receta exigida y la venta sin
   // receta se rechaza. Sin clasificar sigue bloqueado.
+  await receive("RECETA-STOCK", day(8), 8, 1);
   const prescription = (
     await api("ventas/preparar", {
       sucursalId: branchId,
@@ -470,11 +540,157 @@ try {
     })
   ).data;
   assert.equal(prescription.recetaRequerida, "SIMPLE");
-  if (prescription.sugeridos.length)
-    assert.match(
-      (await api("ventas", saleBody(prescription), "POST", 409)).data.error,
-      /exigen receta simple/,
-    );
+  assert.match(
+    (await api("ventas", saleBody(prescription), "POST", 409)).data.error,
+    /exigen receta simple/,
+  );
+  otherProductId = (
+    await first(
+      `INSERT INTO "Medicamento" (nombre,"precioVenta","condicionVenta","actualizadoEn") VALUES ($1,1000,'RECETA_SIMPLE',NOW()) RETURNING id`,
+      [`${name}-otra-presentacion`],
+    )
+  ).id;
+  const hoy = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Santiago",
+  }).format(new Date());
+  const pacienteRut = "11.111.111-1";
+  const revision = {
+    resultado: "APROBADA",
+    sucursalId: branchId,
+    referenciaDocumento: `${name}-archivo`,
+    receta: {
+      tipo: "SIMPLE",
+      origen: "FISICA",
+      folio: randomUUID(),
+      pacienteRut,
+      pacienteNombre: "Paciente de prueba",
+      medicoRut: "12.345.678-5",
+      medicoNombre: "Prescriptor de prueba",
+      fechaEmision: hoy,
+      vigenteHasta: hoy,
+    },
+    permiteParcial: true,
+    lineas: [{ medicamentoId: productId, cantidadPrescrita: 3 }],
+  };
+  await api("recetas", revision, "POST", 403);
+  await db.query(
+    `UPDATE "Rol" SET permisos=array_append(permisos,'recetas_validar') WHERE id=$1`,
+    [roleId],
+  );
+  await api(
+    "recetas",
+    {
+      resultado: "RECHAZADA",
+      sucursalId: branchId,
+      referenciaDocumento: revision.referenciaDocumento,
+      motivo: "Original ilegible antes de la corrección",
+    },
+    "POST",
+    201,
+  );
+  assert.equal(
+    (
+      await first(
+        'SELECT "revisadaPor" AS autor FROM "RechazoReceta" WHERE "sucursalId"=$1',
+        [branchId],
+      )
+    ).autor,
+    userId,
+  );
+  const receta = (await api("recetas", revision, "POST", 201)).data.receta;
+  await api("recetas", revision, "POST", 409);
+  await api(
+    "recetas",
+    { ...revision, referenciaDocumento: `${name}-otra-referencia` },
+    "POST",
+    409,
+  );
+  const consulta = `recetas?id=${receta.id}&pacienteRut=${encodeURIComponent(pacienteRut)}`;
+  await api(`${consulta}&sucursalId=${otherBranchId}`, undefined, "GET", 403);
+  assert.equal(
+    (await api(`${consulta}&sucursalId=${branchId}`, undefined, "GET")).data
+      .lineas[0].cantidadDispensada,
+    0,
+  );
+  const otraReceta = (
+    await api(
+      "recetas",
+      {
+        ...revision,
+        referenciaDocumento: `${name}-otra`,
+        receta: { ...revision.receta, folio: randomUUID() },
+        lineas: [{ medicamentoId: otherProductId, cantidadPrescrita: 3 }],
+      },
+      "POST",
+      201,
+    )
+  ).data.receta;
+  assert.match(
+    (
+      await api(
+        "ventas",
+        {
+          ...saleBody(prescription),
+          recetaIds: [otraReceta.id],
+        },
+        "POST",
+        409,
+      )
+    ).data.error,
+    /no figuran/,
+  );
+
+  const parcial = {
+    ...saleBody((await prepare(2)).data),
+    recetaIds: [receta.id],
+  };
+  const primera = await api("ventas", parcial, "POST", 201);
+  assert.equal(
+    (await api("ventas", parcial, "POST", 201)).data.id,
+    primera.data.id,
+  );
+  await api("ventas", { ...parcial, recetaIds: [otraReceta.id] }, "POST", 409);
+  assert.equal(
+    (await api(`${consulta}&sucursalId=${branchId}`, undefined, "GET")).data
+      .lineas[0].cantidadDispensada,
+    2,
+  );
+  assert.match(
+    (
+      await api(
+        "ventas",
+        {
+          ...saleBody((await prepare(2)).data),
+          recetaIds: [receta.id],
+        },
+        "POST",
+        409,
+      )
+    ).data.error,
+    /saldo de 1/,
+  );
+  const cierre = {
+    ...saleBody((await prepare(1)).data),
+    recetaIds: [receta.id],
+  };
+  const simultaneas = await Promise.all([
+    api("ventas", cierre, "POST", null),
+    api("ventas", { ...cierre, claveOperacion: randomUUID() }, "POST", null),
+  ]);
+  assert.deepEqual(simultaneas.map(({ status }) => status).sort(), [201, 409]);
+  assert.equal(
+    (await api(`${consulta}&sucursalId=${branchId}`, undefined, "GET")).data
+      .lineas[0].cantidadDispensada,
+    3,
+  );
+  const dispensadas = await first(
+    'SELECT sum(d.cantidad)::int AS total FROM "DetalleVenta" d JOIN "RecetaLinea" l ON d."recetaLineaId" = l.id WHERE l."recetaId"=$1 AND d."recetaId"=$1',
+    [receta.id],
+  );
+  assert.equal(dispensadas.total, 3);
+  console.log(
+    "Recetas: revisión con permisos, folio y alcance, presentación, saldo e idempotencia verificados.",
+  );
   await db.query(
     'UPDATE "Medicamento" SET "condicionVenta"=\'SIN_CLASIFICAR\' WHERE id=$1',
     [productId],
@@ -509,8 +725,18 @@ try {
       [productId],
     );
     await db.query('DELETE FROM "Lote" WHERE "medicamentoId"=$1', [productId]);
+    await db.query(
+      'DELETE FROM "RecetaLinea" WHERE "recetaId" IN (SELECT id FROM "Receta" WHERE "sucursalId"=$1)',
+      [branchId],
+    );
+    await db.query('DELETE FROM "Receta" WHERE "sucursalId"=$1', [branchId]);
+    await db.query('DELETE FROM "RechazoReceta" WHERE "sucursalId"=$1', [
+      branchId,
+    ]);
     await db.query('DELETE FROM "Medicamento" WHERE id=$1', [productId]);
   }
+  if (otherProductId)
+    await db.query('DELETE FROM "Medicamento" WHERE id=$1', [otherProductId]);
   if (userId)
     await db.query('DELETE FROM "Venta" WHERE "usuarioId"=$1', [userId]);
   if (locationId)
@@ -519,6 +745,12 @@ try {
     ]);
   if (branchId)
     await db.query('DELETE FROM "Sucursal" WHERE id=$1', [branchId]);
+  if (otherLocationId)
+    await db.query('DELETE FROM "UbicacionInventario" WHERE id=$1', [
+      otherLocationId,
+    ]);
+  if (otherBranchId)
+    await db.query('DELETE FROM "Sucursal" WHERE id=$1', [otherBranchId]);
   if (userId) await db.query('DELETE FROM "Usuario" WHERE id=$1', [userId]);
   if (roleId) await db.query('DELETE FROM "Rol" WHERE id=$1', [roleId]);
   await db.end();

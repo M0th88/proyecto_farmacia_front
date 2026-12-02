@@ -4,6 +4,7 @@ import { Prisma } from "@/generated/privada/client";
 import { canOperate } from "@/lib/fefo";
 import { AbastecimientoError } from "@/lib/private/abastecimiento";
 import { currentPrivateUser } from "@/lib/private/auth";
+import { BranchAccessError } from "@/lib/private/branch-access";
 
 type Usuario = NonNullable<Awaited<ReturnType<typeof currentPrivateUser>>>;
 
@@ -38,6 +39,7 @@ export function ruta<S extends z.ZodType>(
     try {
       return await handler(parsed.data, user, request);
     } catch (e) {
+      if (e instanceof BranchAccessError) return e.toResponse();
       if (e instanceof AbastecimientoError)
         return Response.json({ error: e.message }, { status: 409 });
       if (e instanceof Prisma.PrismaClientKnownRequestError) {

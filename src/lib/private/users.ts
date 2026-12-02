@@ -46,6 +46,7 @@ export const userListSchema = z.object({
   search: z.string().trim().max(254).default(""),
   sort: sortable.default("nombre"),
   direction: z.enum(["asc", "desc"]).default("asc"),
+  sinSucursal: z.literal("1").optional(),
 });
 export type UserListOptions = z.infer<typeof userListSchema>;
 export async function listUsersPage(
@@ -53,6 +54,9 @@ export async function listUsersPage(
   db: PharmacyDb = prismaPrivada as unknown as PharmacyDb,
 ): Promise<PaginationResponse<User>> {
   const { page, pageSize, search, sort, direction } = options;
+  const where = options.sinSucursal
+    ? { sucursalId: null, rol: { nombre: { not: "Administrador" } } }
+    : undefined;
   const orderBy: Prisma.UsuarioOrderByWithRelationInput[] = [
     sort === "rol" ? { rol: { nombre: direction } } : { [sort]: direction },
   ];
@@ -67,6 +71,7 @@ export async function listUsersPage(
         .toLowerCase()
         .replace(/[.\-]/g, "");
     const all = await db.usuario.findMany({
+      where,
       select: userSelect,
       orderBy,
     });
@@ -93,12 +98,13 @@ export async function listUsersPage(
   } else {
     [users, totalRows] = await db.$transaction([
       db.usuario.findMany({
+        where,
         select: userSelect,
         orderBy,
         skip: page * pageSize,
         take: pageSize,
       }),
-      db.usuario.count(),
+      db.usuario.count({ where }),
     ]);
   }
   return {

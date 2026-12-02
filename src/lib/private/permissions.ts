@@ -4,6 +4,7 @@ export const operationalPermissions = [
   { key: "inventario_configurar", label: "Configurar sucursales y alertas" },
   { key: "ventas_anular", label: "Anular ventas" },
   { key: "devoluciones", label: "Registrar devoluciones" },
+  { key: "recetas_validar", label: "Revisar recetas en el POS" },
   {
     key: "controlados_firmar",
     label: "Firmar y ajustar el libro de controlados (Químico Farmacéutico)",
@@ -81,8 +82,7 @@ const sectionPermissions = {
   "/marcas": ["catalogo"],
   "/stocks-y-lotes": ["inventario"],
   "/otros-productos": ["inventario"],
-  "/ubicaciones": ["inventario"],
-  "/sucursales": ["inventario"],
+  "/sucursales-y-ubicaciones": ["inventario"],
   "/cuarentena-sanitaria": ["inventario"],
   "/cuarentena-transitoria": ["inventario"],
   "/segregar-productos": ["inventario"],

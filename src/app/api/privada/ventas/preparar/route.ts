@@ -1,5 +1,6 @@
 import { canOperate } from "@/lib/fefo";
 import { currentPrivateUser } from "@/lib/private/auth";
+import { BranchAccessError } from "@/lib/private/branch-access";
 import { prepareSale } from "@/lib/private/fefo-sales";
 import { preparationSchema } from "@/lib/types/fefo";
 export async function POST(request: Request) {
@@ -20,6 +21,7 @@ export async function POST(request: Request) {
   try {
     return Response.json(await prepareSale(parsed.data, user));
   } catch (error) {
+    if (error instanceof BranchAccessError) return error.toResponse();
     return Response.json(
       {
         error:

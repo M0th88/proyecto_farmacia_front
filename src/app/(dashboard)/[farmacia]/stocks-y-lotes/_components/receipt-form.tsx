@@ -141,7 +141,7 @@ export function ReceiptForm({
               ))}
           </select>
           <Link
-            href="/privada/ubicaciones"
+            href="/privada/sucursales-y-ubicaciones#ubicaciones"
             target="_blank"
             rel="noopener noreferrer"
           >

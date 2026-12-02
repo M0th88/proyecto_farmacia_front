@@ -1,6 +1,7 @@
 import "server-only";
 import type { PharmacyDb } from "@/lib/db/pharmacy-db";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
+import { recetasEnSucursal } from "@/lib/private/recetas";
 import { calcularTotales } from "@/lib/validation/punto-de-venta";
 
 export const TIPOS_REPORTE = {
@@ -123,9 +124,11 @@ async function reporteVentas(
   farmacia: string,
   gte: Date,
   lt: Date,
+  sucursalId?: number,
 ): Promise<Omit<Reporte, "titulo" | "subtitulo">> {
+  const scope = sucursalId === undefined ? {} : { sucursalId };
   const ventas = await db.venta.findMany({
-    where: { creadaEn: { gte, lt } },
+    where: { creadaEn: { gte, lt }, ...scope },
     orderBy: { creadaEn: "asc" },
     select: {
       id: true,
@@ -145,7 +148,11 @@ async function reporteVentas(
     farmacia === "privada"
       ? (
           await prismaPrivada.venta.findMany({
-            where: { creadaEn: { gte, lt }, convenioNombre: { not: null } },
+            where: {
+              creadaEn: { gte, lt },
+              convenioNombre: { not: null },
+              ...scope,
+            },
             select: { id: true, convenioNombre: true },
           })
         ).map((v) => [v.id, v.convenioNombre ?? ""])
@@ -211,10 +218,15 @@ async function reporteProductos(
   db: PharmacyDb,
   gte: Date,
   lt: Date,
+  sucursalId?: number,
 ): Promise<Omit<Reporte, "titulo" | "subtitulo">> {
+  const venta = {
+    creadaEn: { gte, lt },
+    ...(sucursalId !== undefined && { sucursalId }),
+  };
   const grupos = await db.detalleVenta.groupBy({
     by: ["medicamentoId"],
-    where: { venta: { creadaEn: { gte, lt } } },
+    where: { venta },
     _sum: { cantidad: true, subtotal: true },
     _count: { ventaId: true },
   });
@@ -264,9 +276,11 @@ async function reporteProductos(
 
 async function reporteInventario(
   db: PharmacyDb,
+  sucursalId?: number,
 ): Promise<Omit<Reporte, "titulo" | "subtitulo">> {
+  const scope = sucursalId === undefined ? {} : { ubicacion: { sucursalId } };
   const stocks = await db.stock.findMany({
-    where: { cantidad: { gt: 0 } },
+    where: { cantidad: { gt: 0 }, ...scope },
     select: {
       cantidad: true,
       ubicacion: { select: { nombre: true, tipo: true } },
@@ -336,8 +350,9 @@ async function reporteInventario(
 
 async function reporteCategorias(
   db: PharmacyDb,
+  sucursalId?: number,
 ): Promise<Omit<Reporte, "titulo" | "subtitulo">> {
-  const meds = await db.medicamento.findMany({
+  const query = {
     where: { activo: true },
     select: {
       stockMinimo: true,
@@ -349,7 +364,25 @@ async function reporteCategorias(
         },
       },
     },
-  });
+  } as const;
+  const meds =
+    sucursalId === undefined
+      ? await db.medicamento.findMany(query)
+      : await prismaPrivada.medicamento.findMany({
+          ...query,
+          select: {
+            ...query.select,
+            lotes: {
+              select: {
+                ...query.select.lotes.select,
+                stocks: {
+                  where: { ubicacion: { sucursalId } },
+                  select: { cantidad: true },
+                },
+              },
+            },
+          },
+        });
   const ahora = Date.now();
   const grupos = new Map<
     string,
@@ -421,9 +454,13 @@ async function reporteCategorias(
 async function reporteRecetas(
   gte: Date,
   lt: Date,
+  sucursalId?: number,
 ): Promise<Omit<Reporte, "titulo" | "subtitulo">> {
   const recetas = await prismaPrivada.receta.findMany({
-    where: { creadaEn: { gte, lt } },
+    where: {
+      creadaEn: { gte, lt },
+      ...recetasEnSucursal(sucursalId),
+    },
     orderBy: { id: "asc" },
   });
   const tipo = { SIMPLE: "Simple", RETENIDA: "Retenida", CHEQUE: "Cheque" };
@@ -532,20 +569,21 @@ export async function generarReporte(
   tipo: TipoReporte,
   farmacia: string,
   rango: { desde: string; hasta: string; gte: Date; lt: Date },
+  sucursalId?: number,
 ): Promise<Reporte> {
   const { titulo, usaFechas } = TIPOS_REPORTE[tipo];
   const datos =
     tipo === "ventas"
-      ? await reporteVentas(db, farmacia, rango.gte, rango.lt)
+      ? await reporteVentas(db, farmacia, rango.gte, rango.lt, sucursalId)
       : tipo === "productos"
-        ? await reporteProductos(db, rango.gte, rango.lt)
+        ? await reporteProductos(db, rango.gte, rango.lt, sucursalId)
         : tipo === "inventario"
-          ? await reporteInventario(db)
+          ? await reporteInventario(db, sucursalId)
           : tipo === "recetas"
-            ? await reporteRecetas(rango.gte, rango.lt)
+            ? await reporteRecetas(rango.gte, rango.lt, sucursalId)
             : tipo === "libro"
               ? await reporteLibro(rango.gte, rango.lt)
-              : await reporteCategorias(db);
+              : await reporteCategorias(db, sucursalId);
   const nombreFarmacia =
     farmacia === "asistencial" ? "Farmacia Asistencial" : "Farmacia Privada";
   const periodo = usaFechas

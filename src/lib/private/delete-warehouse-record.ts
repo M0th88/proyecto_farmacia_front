@@ -11,7 +11,7 @@ export function deleteWarehouseRecord(
         { id: number }[]
       >`SELECT id FROM "Sucursal" WHERE id = ${id} FOR UPDATE`;
       if (!branch.length) return "missing";
-      const [location, user, sale] = await Promise.all([
+      const [location, user, sale, receta, rechazo] = await Promise.all([
         tx.ubicacionInventario.findFirst({
           where: { sucursalId: id },
           select: { id: true },
@@ -21,8 +21,16 @@ export function deleteWarehouseRecord(
           select: { id: true },
         }),
         tx.venta.findFirst({ where: { sucursalId: id }, select: { id: true } }),
+        tx.receta.findFirst({
+          where: { sucursalId: id },
+          select: { id: true },
+        }),
+        tx.rechazoReceta.findFirst({
+          where: { sucursalId: id },
+          select: { id: true },
+        }),
       ]);
-      if (location || user || sale) return "in-use";
+      if (location || user || sale || receta || rechazo) return "in-use";
       await tx.sucursal.delete({ where: { id } });
     } else {
       const location = await tx.$queryRaw<

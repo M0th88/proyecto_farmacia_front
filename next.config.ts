@@ -7,8 +7,8 @@ const nextConfig: NextConfig = {
   async redirects() {
     const redirects = [
       {
-        source: "/privada/pos",
-        destination: "/privada/punto-de-venta",
+        source: "/privada/:seccion(sucursales|ubicaciones)",
+        destination: "/privada/sucursales-y-ubicaciones",
         permanent: true,
       },
       {
@@ -70,6 +70,16 @@ const nextConfig: NextConfig = {
       })),
     );
     return [
+      {
+        source: "/privada/pos",
+        destination: "/privada/punto-de-venta",
+        permanent: true,
+      },
+      {
+        source: "/asistencial/:acceso(pos|punto-de-venta)",
+        destination: "/asistencial/dispensacion",
+        permanent: true,
+      },
       {
         source: "/privada/stocks-y-lotes/control-fefo",
         destination: "/privada/auditoria-fefo",

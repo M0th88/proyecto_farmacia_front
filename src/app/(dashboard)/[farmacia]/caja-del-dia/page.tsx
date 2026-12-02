@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { connection } from "next/server";
+import { pharmacies } from "@/lib/auth/pharmacies";
 import { requirePharmacySection } from "@/lib/auth/pharmacy-permissions";
 import {
   type PharmacyParams,
@@ -7,11 +8,15 @@ import {
 } from "@/lib/auth/pharmacy-scope";
 import { pharmacyDb } from "@/lib/db/pharmacy-db";
 import { turnoActual, turnosCerrados } from "@/lib/private/abastecimiento";
+import {
+  branchAssignmentMessage,
+  branchScope,
+} from "@/lib/private/branch-access";
 import { roleHasPermission } from "@/lib/private/permissions";
 
 import { mediosPago } from "@/lib/types/punto-de-venta";
 import { pesos } from "@/lib/validation/punto-de-venta";
-import { ControlesDeCaja } from "./_components/controles-de-caja";
+import { SinPermiso } from "../_components/solo-asistencial";
 import { TurnoCaja } from "./_components/turno-caja";
 
 export const instant = false;
@@ -26,6 +31,8 @@ const diaChile = (fecha: Date) =>
 export default async function CajaDelDiaPage({ params }: PharmacyParams) {
   const pharmacy = await resolvePharmacy(params);
   const user = await requirePharmacySection(pharmacy, "/caja-del-dia");
+  const sucursalId = pharmacy === "privada" ? branchScope(user) : undefined;
+  if (sucursalId === 0) return <SinPermiso texto={branchAssignmentMessage} />;
   const puedeUsarPos = roleHasPermission(user.rol, "pos");
   const puedeVerHistorial = roleHasPermission(user.rol, "ventas");
   await connection();
@@ -34,7 +41,7 @@ export default async function CajaDelDiaPage({ params }: PharmacyParams) {
   const ventas = (
     await pharmacyDb(pharmacy).venta.findMany({
       where: {
-        ...(pharmacy === "privada" ? { estado: "CONFIRMADA" } : {}),
+        ...(pharmacy === "privada" && { estado: "CONFIRMADA", sucursalId }),
         creadaEn: { gte: new Date(ahora.getTime() - 48 * 60 * 60 * 1000) },
       },
       select: { creadaEn: true, metodoPago: true, total: true },
@@ -54,11 +61,17 @@ export default async function CajaDelDiaPage({ params }: PharmacyParams) {
       <header className="pos-header">
         <div>
           <h1>Caja del Día</h1>
-          <span>Resumen de las ventas internas registradas hoy en Chile.</span>
+          <span>
+            {pharmacy === "privada"
+              ? "Resumen de las ventas internas registradas hoy en Chile."
+              : "Consulta de ventas asistenciales registradas en esta fecha."}
+          </span>
           {(puedeUsarPos || puedeVerHistorial) && (
             <nav className="pos-accesos" aria-label="Accesos de caja">
               {puedeUsarPos && (
-                <Link href={`/${pharmacy}/punto-de-venta`}>Ir al POS</Link>
+                <Link href={pharmacies[pharmacy].operation.href}>
+                  {pharmacy === "privada" ? "Ir al POS" : "Ir a Dispensación"}
+                </Link>
               )}
               {puedeVerHistorial && (
                 <Link
@@ -106,14 +119,16 @@ export default async function CajaDelDiaPage({ params }: PharmacyParams) {
             </div>
           ))}
         </section>
-        {pharmacy === "privada" ? (
+        {pharmacy === "privada" && (
           <TurnoCaja
             turno={await turnoActual(user.id)}
-            historial={await turnosCerrados()}
+            historial={
+              await turnosCerrados(
+                sucursalId === undefined ? undefined : user.id,
+              )
+            }
             puedeOperar={roleHasPermission(user.rol, "caja")}
           />
-        ) : (
-          <ControlesDeCaja />
         )}
       </div>
     </section>

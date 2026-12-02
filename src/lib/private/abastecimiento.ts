@@ -2,6 +2,7 @@ import "server-only";
 import type { z } from "zod";
 import { Prisma } from "@/generated/privada/client";
 import { prismaPrivada as db } from "@/lib/db/prisma-privada";
+import { requireBranch } from "@/lib/private/branch-access";
 import { receiveFefoTx } from "@/lib/private/fefo-inventory";
 import {
   type alertaRetiroSchema,
@@ -25,8 +26,16 @@ export async function recibirOrden(
   ordenId: number,
   input: z.infer<typeof recepcionSchema>,
   usuarioId: number,
+  sucursalId: number | undefined,
 ) {
   return db.$transaction(async (tx) => {
+    requireBranch(sucursalId);
+    if (sucursalId !== undefined) {
+      const ubicacion = await tx.ubicacionInventario.findUnique({
+        where: { id: input.ubicacionId },
+      });
+      requireBranch(sucursalId, ubicacion?.sucursalId ?? null);
+    }
     const orden = await tx.ordenCompra.findUnique({
       where: { id: ordenId },
       include: { items: true },
@@ -63,6 +72,7 @@ export async function recibirOrden(
             motivo: `Orden de compra #${orden.id}`,
           },
           usuarioId,
+          sucursalId,
         );
         if (r.pendiente) pendientesRevision++;
       }
@@ -108,8 +118,10 @@ export async function recibirOrden(
 export async function crearDevolucion(
   input: z.infer<typeof devolucionSchema>,
   usuarioId: number,
+  sucursalId: number | undefined,
 ) {
   return db.$transaction(async (tx) => {
+    requireBranch(sucursalId);
     const rechazos = await tx.productoRechazado.findMany({
       where: { id: { in: input.rechazoIds } },
     });
@@ -147,12 +159,13 @@ export async function crearDevolucion(
     for (const item of input.items) {
       const stock = await tx.stock.findUnique({
         where: { id: item.stockId },
-        include: { lote: true },
+        include: { lote: true, ubicacion: true },
       });
       if (!stock || stock.cantidad < item.cantidad)
         throw new AbastecimientoError(
           "No hay unidades suficientes en una de las existencias elegidas.",
         );
+      requireBranch(sucursalId, stock.ubicacion.sucursalId);
       const restante = stock.cantidad - item.cantidad;
       const r = await tx.stock.updateMany({
         where: { id: stock.id, cantidad: stock.cantidad },
@@ -191,10 +204,11 @@ export async function crearDevolucion(
 }
 
 /** Existencias que conviene devolver: vencidas o de lotes retirados del mercado. */
-export async function existenciasDevolvibles() {
+export async function existenciasDevolvibles(sucursalId?: number) {
   const filas = await db.stock.findMany({
     where: {
       cantidad: { gt: 0 },
+      ubicacion: sucursalId === undefined ? undefined : { sucursalId },
       OR: [
         { lote: { fechaVencimiento: { lt: new Date() } } },
         { lote: { estado: "RETIRADO_ALERTA" } },
@@ -387,9 +401,9 @@ export async function cerrarTurno(
   };
 }
 
-export async function turnosCerrados(take = 10) {
+export async function turnosCerrados(usuarioId?: number, take = 10) {
   const turnos = await db.turnoCaja.findMany({
-    where: { cerradoEn: { not: null } },
+    where: { cerradoEn: { not: null }, usuarioId },
     orderBy: { cerradoEn: "desc" },
     take,
   });

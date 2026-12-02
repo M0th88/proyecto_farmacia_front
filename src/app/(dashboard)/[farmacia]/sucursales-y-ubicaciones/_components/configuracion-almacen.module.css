@@ -1,0 +1,20 @@
+.section {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  scroll-margin-top: calc(var(--navbar-height, 84px) + 16px);
+}
+
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sectionHeader h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 700;
+}

@@ -7,6 +7,10 @@ import {
 import { prismaPrivada as db } from "@/lib/db/prisma-privada";
 import { canOperate } from "@/lib/fefo";
 import { existenciasDevolvibles } from "@/lib/private/abastecimiento";
+import {
+  branchAssignmentMessage,
+  branchScope,
+} from "@/lib/private/branch-access";
 import { EmptyPrivateSection } from "../_components/empty-private-section";
 import { SinPermiso } from "../_components/solo-asistencial";
 import { Devoluciones } from "./_components/devoluciones";
@@ -25,6 +29,8 @@ export default async function DevolucionesPage({ params }: PharmacyParams) {
     );
   if (!canOperate(user, "compras"))
     return <SinPermiso texto="Tu rol no puede gestionar compras." />;
+  const sucursalId = branchScope(user);
+  if (sucursalId === 0) return <SinPermiso texto={branchAssignmentMessage} />;
   await connection();
   const [devoluciones, proveedores, existencias] = await Promise.all([
     db.devolucionProveedor.findMany({
@@ -40,7 +46,7 @@ export default async function DevolucionesPage({ params }: PharmacyParams) {
       orderBy: { razonSocial: "asc" },
       select: { id: true, razonSocial: true, nombreFantasia: true },
     }),
-    existenciasDevolvibles(),
+    existenciasDevolvibles(sucursalId),
   ]);
   return (
     <Devoluciones

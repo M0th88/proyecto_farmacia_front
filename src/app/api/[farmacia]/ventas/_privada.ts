@@ -3,14 +3,24 @@ import { Prisma } from "@/generated/privada/client";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { canOperate } from "@/lib/fefo";
 import { currentPrivateUser } from "@/lib/private/auth";
+import {
+  BranchAccessError,
+  branchAssignmentMessage,
+  branchScope,
+  requireBranch,
+} from "@/lib/private/branch-access";
 import { confirmSale } from "@/lib/private/fefo-sales";
 import { saleSchema } from "@/lib/types/fefo";
 
 export async function GET() {
-  if (!(await currentPrivateUser()))
+  const user = await currentPrivateUser();
+  if (!user)
     return Response.json({ error: "Debes iniciar sesión." }, { status: 401 });
   try {
+    const sucursalId = branchScope(user);
+    requireBranch(sucursalId);
     const ventas = await prismaPrivada.venta.findMany({
+      where: { sucursalId },
       take: 30,
       orderBy: { creadaEn: "desc" },
       include: {
@@ -46,6 +56,7 @@ export async function GET() {
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
+    if (error instanceof BranchAccessError) return error.toResponse();
     console.error("Historial privado:", error);
     return Response.json(
       { error: "No se pudo cargar el historial." },
@@ -90,6 +101,7 @@ export async function POST(request: Request) {
       { status: 201 },
     );
   } catch (error) {
+    if (error instanceof BranchAccessError) return error.toResponse();
     if (error instanceof Error && !("code" in error))
       return Response.json({ error: error.message }, { status: 409 });
     return Response.json(
@@ -118,8 +130,11 @@ export async function PATCH(request: Request) {
       { error: "Indica la venta y el motivo de anulación." },
       { status: 400 },
     );
+  const sucursalId = branchScope(user);
+  if (sucursalId === 0)
+    return new BranchAccessError(branchAssignmentMessage).toResponse();
   const result = await prismaPrivada.venta.updateMany({
-    where: { id: parsed.data.id, estado: "CONFIRMADA" },
+    where: { id: parsed.data.id, estado: "CONFIRMADA", sucursalId },
     data: {
       estado: "ANULADA",
       anuladaPor: user.id,

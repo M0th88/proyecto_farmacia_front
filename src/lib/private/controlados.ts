@@ -39,8 +39,13 @@ async function ultimoSaldo(tx: Tx, medicamentoId: number) {
  */
 export async function registrarSalidasControladas(
   tx: Tx,
-  venta: { id: number; usuarioId: number; recetaId: number | null },
-  detalles: { medicamentoId: number; loteId: number; cantidad: number }[],
+  venta: { id: number; usuarioId: number },
+  detalles: {
+    medicamentoId: number;
+    loteId: number;
+    cantidad: number;
+    recetaId?: number | null;
+  }[],
 ) {
   const ids = [...new Set(detalles.map((d) => d.medicamentoId))];
   const controlados = await tx.medicamento.findMany({
@@ -77,7 +82,7 @@ export async function registrarSalidasControladas(
           cantidad: d.cantidad,
           saldo,
           loteId: d.loteId,
-          recetaId: venta.recetaId,
+          recetaId: d.recetaId ?? null,
           ventaId: venta.id,
           usuarioId: venta.usuarioId,
           detalle: `Venta #${venta.id}`,

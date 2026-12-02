@@ -11,6 +11,7 @@ const maxOperaciones = 100;
 export async function getRecentOperations(
   busqueda: string,
   pharmacy: Pharmacy,
+  sucursalId?: number,
 ) {
   const id = Number(busqueda);
   if (
@@ -52,6 +53,7 @@ export async function getRecentOperations(
     pharmacy === "privada"
       ? await prismaPrivada.venta.findMany({
           ...query,
+          where: { ...query.where, sucursalId },
           orderBy: [...query.orderBy],
         })
       : (
@@ -100,7 +102,11 @@ export function OperacionesRecientes({
       <section className="pos-panel">
         <div className="pos-title">
           <h2>
-            {busqueda ? "Resultado de búsqueda" : "Operaciones recientes"}
+            {busqueda
+              ? "Resultado de búsqueda"
+              : pharmacy === "asistencial"
+                ? "Ventas históricas"
+                : "Operaciones recientes"}
           </h2>
           <span>{ventas.length} ventas</span>
         </div>

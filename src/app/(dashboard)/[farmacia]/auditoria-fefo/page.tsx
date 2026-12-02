@@ -6,7 +6,12 @@ import {
   resolvePharmacy,
 } from "@/lib/auth/pharmacy-scope";
 import { canOperate } from "@/lib/fefo";
+import {
+  branchAssignmentMessage,
+  branchScope,
+} from "@/lib/private/branch-access";
 import { EmptyPrivateSection } from "../_components/empty-private-section";
+import { SinPermiso } from "../_components/solo-asistencial";
 import { AuditoriaFefo } from "./_components/auditoria-fefo";
 import { AuditoriaFefoLoading } from "./_components/auditoria-fefo-loading";
 
@@ -19,6 +24,8 @@ async function Content({ params }: PharmacyParams) {
     return <EmptyPrivateSection params={params} title="Auditoría FEFO" />;
 
   if (!canOperate(user, "inventario")) redirect("/privada/sin-acceso");
+  if (branchScope(user) === 0)
+    return <SinPermiso texto={branchAssignmentMessage} />;
   return <AuditoriaFefo />;
 }
 

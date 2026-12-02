@@ -29,7 +29,7 @@ export const stockListSchema = z.object({
   direction: z.enum(["asc", "desc"]).default("asc"),
 });
 
-export async function stockSnapshot(db?: PharmacyDb) {
+export async function stockSnapshot(db?: PharmacyDb, sucursalId?: number) {
   const query = {
     orderBy: { nombre: "asc" },
     include: {
@@ -41,7 +41,23 @@ export async function stockSnapshot(db?: PharmacyDb) {
   } as const;
   const products = db
     ? await db.medicamento.findMany(query)
-    : await prismaPrivada.medicamento.findMany(query);
+    : sucursalId === undefined
+      ? await prismaPrivada.medicamento.findMany(query)
+      : await prismaPrivada.medicamento.findMany({
+          ...query,
+          include: {
+            lotes: {
+              ...query.include.lotes,
+              where: { stocks: { some: { ubicacion: { sucursalId } } } },
+              include: {
+                stocks: {
+                  where: { ubicacion: { sucursalId } },
+                  include: { ubicacion: true },
+                },
+              },
+            },
+          },
+        });
   const now = new Date();
   const metrics: StockMetrics = {
     productos: products.length,

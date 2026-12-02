@@ -2,7 +2,7 @@
 
 import { CheckCircle2, Search, UserRound } from "lucide-react";
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { FichaPaciente } from "@/lib/asistencial/dispensacion";
 import { formatRut } from "@/lib/user-input";
 import {
@@ -53,6 +53,7 @@ export function Dispensacion({
   const [exito, setExito] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [clave, setClave] = useState(() => crypto.randomUUID());
+  const ultimoEnvio = useRef<string | null>(null);
 
   async function buscar(rutBuscado = rut) {
     setOcupado(true);
@@ -73,6 +74,8 @@ export function Dispensacion({
           0,
       );
       setCantidades({});
+      setClave(crypto.randomUUID());
+      ultimoEnvio.current = null;
     } catch (e) {
       setFicha(null);
       setError(e instanceof Error ? e.message : "Error de conexión.");
@@ -90,17 +93,9 @@ export function Dispensacion({
     .filter((i) => i.cantidad > 0);
 
   async function confirmar() {
-    if (!ficha || !programa) return;
+    if (ocupado || !ficha || !programa) return;
     setError("");
     setExito("");
-    const problema = problemaRecetaAsistencial(receta.fecha, hoyChile());
-    if (problema) return setError(problema);
-    for (const m of programa.medicamentos) {
-      const c = Number(cantidades[m.id] || 0);
-      if (c > m.cuotaMensual - m.usadoMes)
-        return setError(`${m.nombre}: supera la cuota restante del mes.`);
-      if (c > m.stock) return setError(`${m.nombre}: no hay stock suficiente.`);
-    }
     const parsed = dispensacionSchema.safeParse({
       claveOperacion: clave,
       pacienteRut: ficha.rut,
@@ -112,25 +107,44 @@ export function Dispensacion({
     });
     if (!parsed.success)
       return setError(parsed.error.issues[0]?.message ?? "Revisa los datos.");
+    const body = JSON.stringify(parsed.data);
+    if (body !== ultimoEnvio.current) {
+      const problema = problemaRecetaAsistencial(receta.fecha, hoyChile());
+      if (problema) return setError(problema);
+      for (const m of programa.medicamentos) {
+        const c = Number(cantidades[m.id] || 0);
+        if (c > m.cuotaMensual - m.usadoMes)
+          return setError(`${m.nombre}: supera la cuota restante del mes.`);
+        if (c > m.stock)
+          return setError(`${m.nombre}: no hay stock suficiente.`);
+      }
+    }
+    ultimoEnvio.current = body;
     setOcupado(true);
     try {
       const r = await fetch("/api/asistencial/dispensaciones", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(parsed.data),
+        body,
       });
       const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error ?? "No se pudo registrar.");
+      if (r.status < 500 && !r.ok) {
+        setError(data.error ?? "No se pudo registrar.");
+        return;
+      }
+      if (!r.ok || !Number.isSafeInteger(data.id))
+        throw new Error("No se pudo confirmar el resultado.");
       setExito(
         `Entrega #${data.id} registrada para ${ficha.nombre}${tercero ? `, retirada por ${retira.nombre}` : ""}.`,
       );
-      setClave(crypto.randomUUID());
       setTercero(false);
       setRetira({ rut: "", nombre: "", parentesco: "" });
       setObservaciones("");
       await buscar(ficha.rut);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Error de conexión.");
+    } catch {
+      setError(
+        "No se pudo confirmar el resultado. Reintenta con los mismos datos o consulta el historial del paciente.",
+      );
     } finally {
       setOcupado(false);
     }
@@ -158,7 +172,7 @@ export function Dispensacion({
           className={styles.buscar}
           onSubmit={(e) => {
             e.preventDefault();
-            if (rut) void buscar();
+            if (rut && !ocupado) void buscar();
           }}
         >
           <label htmlFor={`${id}-rut`}>
@@ -224,7 +238,7 @@ export function Dispensacion({
                     type="button"
                     role="radio"
                     aria-checked={p.id === programaId}
-                    disabled={!p.vigente}
+                    disabled={ocupado || !p.vigente}
                     onClick={() => {
                       setProgramaId(p.id);
                       setCantidades({});
@@ -280,7 +294,7 @@ export function Dispensacion({
                               aria-label={`Cantidad de ${m.nombre}`}
                               value={cantidades[m.id] ?? ""}
                               placeholder="0"
-                              disabled={!maximo}
+                              disabled={ocupado || !maximo}
                               onChange={(e) =>
                                 setCantidades({
                                   ...cantidades,
@@ -290,7 +304,7 @@ export function Dispensacion({
                             />
                             <button
                               type="button"
-                              disabled={!maximo}
+                              disabled={ocupado || !maximo}
                               onClick={() =>
                                 setCantidades({
                                   ...cantidades,

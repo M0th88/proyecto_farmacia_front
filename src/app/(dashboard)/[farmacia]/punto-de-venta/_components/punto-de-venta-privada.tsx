@@ -24,6 +24,7 @@ import {
   type TipoDocumento,
   type VentaConfirmada,
 } from "@/lib/types/punto-de-venta";
+import type { RecetaPos } from "@/lib/types/recetas";
 import { descuentoConvenio } from "@/lib/validation/convenios";
 import {
   calcularTotales,
@@ -36,21 +37,18 @@ import {
   tasaIva,
 } from "@/lib/validation/punto-de-venta";
 import {
-  type RecetaInput,
-  recetaCubre,
+  etiquetaTipoReceta,
+  hoyChile,
+  problemaLineasReceta,
   recetaExigida,
-  recetaRequerida,
+  type TipoReceta,
+  tiposReceta,
 } from "@/lib/validation/recetas";
 import { ClientesPendientes } from "./clientes-pendientes";
 import { type ConvenioAplicado, ConvenioCliente } from "./convenio-cliente";
 import { FefoConfirmation } from "./fefo-confirmation";
 import styles from "./punto-de-venta.module.css";
-import {
-  type RecetaBorrador,
-  RecetaForm,
-  recetaVacia,
-  validarReceta,
-} from "./receta-form";
+import { SelectorReceta } from "./selector-receta";
 
 const facturacionVacia: Facturacion = {
   rut: "",
@@ -95,10 +93,10 @@ export function PuntoDeVentaPrivada({
   const [cargando, setCargando] = useState(false);
   const [cargandoSucursales, setCargandoSucursales] = useState(true);
   const [cobrando, setCobrando] = useState(false);
-  const [recetaBorrador, setRecetaBorrador] = useState<RecetaBorrador | null>(
-    null,
-  );
-  const [recetaEnviada, setRecetaEnviada] = useState<RecetaInput | null>(null);
+  const [recetasPorSucursal, setRecetasPorSucursal] = useState<
+    Record<number, Partial<Record<TipoReceta, RecetaPos>>>
+  >({});
+  const [recetaIdsEnviadas, setRecetaIdsEnviadas] = useState<number[]>([]);
   const [convenio, setConvenio] = useState<ConvenioAplicado | null>(null);
   const bloqueado = cobrando || preparing !== null;
   const lector = useRef<HTMLInputElement>(null);
@@ -199,14 +197,12 @@ export function PuntoDeVentaPrivada({
   const importeDescuento = convenio
     ? descuentoConvenio(subtotal, convenio.convenio.porcentaje)
     : Number(descuento || 0);
-  const recetaPedida = recetaRequerida(
-    lineas.map((x) => x.producto.condicionVenta ?? "SIN_CLASIFICAR"),
+  const tiposNecesarios = tiposReceta.filter((tipo) =>
+    lineas.some(
+      ({ producto }) => recetaExigida(producto.condicionVenta) === tipo,
+    ),
   );
-  const receta = recetaPedida
-    ? recetaBorrador && recetaCubre(recetaBorrador.tipo, recetaPedida)
-      ? recetaBorrador
-      : { ...(recetaBorrador ?? recetaVacia(recetaPedida)), tipo: recetaPedida }
-    : null;
+  const recetasSeleccionadas = recetasPorSucursal[branch];
   const vendible = (p: Producto) =>
     p.condicionVenta === "VENTA_DIRECTA" ||
     recetaExigida(p.condicionVenta ?? "") !== null;
@@ -301,14 +297,35 @@ export function PuntoDeVentaPrivada({
       );
       return;
     }
-    if (recetaPedida && receta) {
-      const validada = validarReceta(receta, recetaPedida);
-      if ("error" in validada) {
-        setMensaje(`Receta: ${validada.error}`);
-        return;
-      }
-      setRecetaEnviada(validada.receta);
-    } else setRecetaEnviada(null);
+    const seleccionadas: RecetaPos[] = [];
+    for (const tipo of tiposNecesarios) {
+      const receta = recetasSeleccionadas?.[tipo];
+      if (!receta)
+        return setMensaje(
+          `Selecciona una ${etiquetaTipoReceta[tipo].toLowerCase()} revisada.`,
+        );
+      if (receta.vigenteHasta < hoyChile())
+        return setMensaje(`La receta #${receta.id} está vencida.`);
+      const problema = problemaLineasReceta(
+        receta,
+        lineas
+          .filter(
+            ({ producto }) => recetaExigida(producto.condicionVenta) === tipo,
+          )
+          .map(({ id, cantidad, producto }) => ({
+            medicamentoId: id,
+            cantidad,
+            nombre: producto.nombre,
+          })),
+      );
+      if (problema) return setMensaje(problema);
+      seleccionadas.push(receta);
+    }
+    if (new Set(seleccionadas.map(({ pacienteRut }) => pacienteRut)).size > 1)
+      return setMensaje(
+        "Las recetas del pedido deben corresponder al mismo paciente.",
+      );
+    setRecetaIdsEnviadas(seleccionadas.map(({ id }) => id));
     setPreparing(
       tipoDocumento === "FACTURA" && datos.success
         ? { tipo: tipoDocumento, facturacion: datos.data }
@@ -547,7 +564,7 @@ export function PuntoDeVentaPrivada({
                 setPagoVerificado(false);
                 setTipoDocumento("BOLETA");
                 setFacturacion(facturacionVacia);
-                setRecetaBorrador(null);
+                setRecetasPorSucursal({});
                 setConvenio(null);
                 setMensaje("");
               }}
@@ -610,14 +627,23 @@ export function PuntoDeVentaPrivada({
               </p>
             )}
           </div>
-          {recetaPedida && receta && (
-            <RecetaForm
-              exigida={recetaPedida}
-              value={receta}
-              onChange={setRecetaBorrador}
+          {tiposNecesarios.map((tipo) => (
+            <SelectorReceta
+              key={`${branch}-${tipo}`}
+              tipo={tipo}
+              sucursalId={branch}
+              productos={productos}
+              puedeRevisar={permissions.includes("recetas_validar")}
+              seleccionada={recetasSeleccionadas?.[tipo]}
+              onChange={(receta) =>
+                setRecetasPorSucursal((prev) => ({
+                  ...prev,
+                  [branch]: { ...prev[branch], [tipo]: receta },
+                }))
+              }
               disabled={bloqueado}
             />
-          )}
+          ))}
           <ConvenioCliente
             aplicado={convenio}
             descuento={importeDescuento}
@@ -822,7 +848,7 @@ export function PuntoDeVentaPrivada({
             recibido={pago === "EFECTIVO" ? Number(recibido) : undefined}
             tipoOperacion={operation}
             documento={preparing}
-            receta={recetaEnviada ?? undefined}
+            recetaIds={recetaIdsEnviadas}
             clienteRut={convenio?.rut}
             descuento={importeDescuento}
             totalEsperado={total}
@@ -836,8 +862,8 @@ export function PuntoDeVentaPrivada({
               setDescuento("");
               setTipoDocumento("BOLETA");
               setFacturacion(facturacionVacia);
-              setRecetaBorrador(null);
-              setRecetaEnviada(null);
+              setRecetasPorSucursal({});
+              setRecetaIdsEnviadas([]);
               setConvenio(null);
               void cargar();
             }}

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { pharmacies } from "@/lib/auth/pharmacies";
 import {
   type PharmacyParams,
   resolvePharmacy,
@@ -12,6 +13,8 @@ export default async function FarmaciaPage({ params }: PharmacyParams) {
   const firstSection = PRIVATE_SECTIONS.find(({ key }) =>
     roleHasPermission(user.rol, key),
   );
+  if (firstSection?.key === "pos")
+    redirect(pharmacies[pharmacy].operation.href);
   const path = firstSection?.href ?? "/sin-acceso";
   redirect(`/${pharmacy}${path}`);
 }

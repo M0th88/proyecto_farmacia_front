@@ -3,14 +3,11 @@
 import { useId } from "react";
 import { formatRut } from "@/lib/user-input";
 import {
-  etiquetaTipoReceta,
   hoyChile,
   problemaReceta,
   type RecetaInput,
-  recetaCubre,
   recetaSchema,
   type TipoReceta,
-  tiposReceta,
   vigenciaMaximaDias,
 } from "@/lib/validation/recetas";
 import styles from "./receta-form.module.css";
@@ -28,13 +25,7 @@ export type RecetaBorrador = {
   observaciones: string;
 };
 
-const sumarDias = (dia: string, dias: number) =>
-  new Date(Date.parse(`${dia}T12:00:00Z`) + dias * 86_400_000)
-    .toISOString()
-    .slice(0, 10);
-
 export function recetaVacia(tipo: TipoReceta): RecetaBorrador {
-  const hoy = hoyChile();
   return {
     tipo,
     origen: "FISICA",
@@ -43,8 +34,8 @@ export function recetaVacia(tipo: TipoReceta): RecetaBorrador {
     pacienteNombre: "",
     medicoRut: "",
     medicoNombre: "",
-    fechaEmision: hoy,
-    vigenteHasta: sumarDias(hoy, vigenciaMaximaDias[tipo]),
+    fechaEmision: "",
+    vigenteHasta: "",
     observaciones: "",
   };
 }
@@ -62,12 +53,10 @@ export function validarReceta(
 }
 
 export function RecetaForm({
-  exigida,
   value,
   onChange,
   disabled,
 }: {
-  exigida: TipoReceta;
   value: RecetaBorrador;
   onChange: (value: RecetaBorrador) => void;
   disabled?: boolean;
@@ -78,40 +67,9 @@ export function RecetaForm({
   const retenida = value.tipo !== "SIMPLE";
 
   return (
-    <fieldset className={styles.receta} disabled={disabled}>
-      <legend>
-        Receta médica
-        <span className={styles.exigida}>
-          Exige: {etiquetaTipoReceta[exigida]}
-        </span>
-      </legend>
+    <fieldset className={styles.grupo} disabled={disabled}>
+      <legend>Datos de la receta</legend>
       <div className={styles.grid}>
-        <label htmlFor={`${id}-tipo`}>
-          Tipo
-          <select
-            id={`${id}-tipo`}
-            value={value.tipo}
-            onChange={(e) => {
-              const tipo = e.target.value as TipoReceta;
-              onChange({
-                ...value,
-                tipo,
-                vigenteHasta: sumarDias(
-                  value.fechaEmision,
-                  vigenciaMaximaDias[tipo],
-                ),
-              });
-            }}
-          >
-            {tiposReceta
-              .filter((t) => recetaCubre(t, exigida))
-              .map((t) => (
-                <option key={t} value={t}>
-                  {etiquetaTipoReceta[t]}
-                </option>
-              ))}
-          </select>
-        </label>
         <label htmlFor={`${id}-origen`}>
           Formato
           <select
@@ -195,8 +153,6 @@ export function RecetaForm({
       </div>
       <p className={styles.nota}>
         Vigencia máxima: {vigenciaMaximaDias[value.tipo]} días desde la emisión.
-        {retenida &&
-          " Los productos controlados quedan anotados en el libro de estupefacientes."}
       </p>
     </fieldset>
   );

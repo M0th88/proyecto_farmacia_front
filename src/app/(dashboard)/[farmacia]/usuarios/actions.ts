@@ -25,6 +25,7 @@ export function listUsers(
     sorting: SortingState;
     signal?: AbortSignal;
   },
+  sinSucursal = false,
 ) {
   const params = new URLSearchParams({
     page: String(pageParam),
@@ -33,6 +34,7 @@ export function listUsers(
     sort: sorting[0]?.id ?? "nombre",
     direction: sorting[0]?.desc ? "desc" : "asc",
   });
+  if (sinSucursal) params.set("sinSucursal", "1");
   return request<PaginationResponse<User>>(
     `/api/${pharmacy}/admin/usuarios?${params}`,
     { signal },

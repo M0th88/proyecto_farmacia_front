@@ -9,6 +9,12 @@ import {
   etiquetaVencimiento,
 } from "@/lib/etiqueta-vencimiento";
 import { canOperate } from "@/lib/fefo";
+import {
+  BranchAccessError,
+  branchAssignmentMessage,
+  branchScope,
+  requireBranch,
+} from "@/lib/private/branch-access";
 import { stockDate, stockExpiry } from "@/lib/private/stock-dates";
 import { tiposCuarentena } from "@/lib/types/cuarentena";
 
@@ -134,6 +140,20 @@ export const GET = pharmacyRoute(async (request, farmacia, db) => {
       { error: "Sin acceso a inventario." },
       { status: user ? 403 : 401 },
     );
+  const sucursalId = farmacia === "privada" ? branchScope(user) : undefined;
+  if (sucursalId === 0)
+    return new BranchAccessError(branchAssignmentMessage).toResponse();
+  const ubicacionId =
+    sucursalId === undefined
+      ? undefined
+      : {
+          in: (
+            await prismaPrivada.ubicacionInventario.findMany({
+              where: { sucursalId },
+              select: { id: true },
+            })
+          ).map(({ id }) => id),
+        };
   const params = new URL(request.url).searchParams;
   const vista = vistaSchema.safeParse(params.get("vista"));
   if (!vista.success)
@@ -151,9 +171,15 @@ export const GET = pharmacyRoute(async (request, farmacia, db) => {
     return Response.json({ error: "Revisa los filtros." }, { status: 400 });
   const tabla = filtros?.data;
   // pharmacyRoute uses the common schema for typing. Only the private client receives label fields.
-  const where = tabla
-    ? (filtroSegregar(tabla, farmacia === "privada") as Prisma.StockWhereInput)
-    : { cantidad: { gt: 0 } };
+  const where = {
+    ...(tabla
+      ? (filtroSegregar(
+          tabla,
+          farmacia === "privada",
+        ) as Prisma.StockWhereInput)
+      : { cantidad: { gt: 0 } }),
+    ubicacionId,
+  };
   const porPagina = 50;
   const [stocks, casos, totalRows] = await Promise.all([
     tipo
@@ -171,7 +197,7 @@ export const GET = pharmacyRoute(async (request, farmacia, db) => {
         }),
     tipo
       ? db.casoCuarentena.findMany({
-          where: { tipo },
+          where: { tipo, ...(ubicacionId && { stock: { ubicacionId } }) },
           include: { stock: { include: incluir } },
           orderBy: { id: "desc" },
         })
@@ -263,6 +289,7 @@ export const POST = pharmacyRoute(async (request, farmacia, db) => {
       { status: 400 },
     );
   const input = parsed.data;
+  const sucursalId = farmacia === "privada" ? branchScope(user) : undefined;
   if (input.accion === "RESOLVER" && !canOperate(user, "inventario_liberar"))
     return Response.json(
       { error: "No tienes permiso para resolver cuarentenas." },
@@ -270,11 +297,24 @@ export const POST = pharmacyRoute(async (request, farmacia, db) => {
     );
 
   try {
+    requireBranch(sucursalId);
     await db.$transaction(async (tx) => {
+      async function comprobarUbicacion(id: number | undefined) {
+        if (sucursalId === undefined) return;
+        const filtro = { sucursalId };
+        const ubicacion =
+          id &&
+          (await tx.ubicacionInventario.findFirst({
+            where: { id, ...filtro },
+            select: { id: true },
+          }));
+        requireBranch(sucursalId, ubicacion ? sucursalId : null);
+      }
       if (input.accion === "REGISTRAR") {
         const stock = await tx.stock.findUnique({
           where: { id: input.stockId },
         });
+        await comprobarUbicacion(stock?.ubicacionId);
         if (!stock || stock.cantidad - stock.cantidadBloqueada < input.cantidad)
           throw new ConflictoInventario(
             "La cantidad supera el saldo sin bloquear.",
@@ -321,6 +361,7 @@ export const POST = pharmacyRoute(async (request, farmacia, db) => {
           where: { id: input.stockId },
           include: { lote: true },
         });
+        await comprobarUbicacion(stock?.ubicacionId);
         const hoy = stockDate(new Date());
         if (
           !stock ||
@@ -368,6 +409,7 @@ export const POST = pharmacyRoute(async (request, farmacia, db) => {
         where: { id: input.casoId },
         include: { stock: { include: { lote: true } } },
       });
+      await comprobarUbicacion(caso?.stock.ubicacionId);
       if (!caso || caso.resueltoEn)
         throw new ConflictoInventario("El caso ya no está pendiente.");
       const rechazo = input.resolucion === "RECHAZADO";
@@ -430,6 +472,7 @@ export const POST = pharmacyRoute(async (request, farmacia, db) => {
     });
     return Response.json({ ok: true });
   } catch (error) {
+    if (error instanceof BranchAccessError) return error.toResponse();
     if (error instanceof ConflictoInventario)
       return Response.json({ error: error.message }, { status: 409 });
     console.error("Cuarentena:", error);

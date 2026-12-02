@@ -29,10 +29,11 @@ function load(path) {
 
 const {
   esControlado,
+  problemaLineasReceta,
   problemaReceta,
-  recetaCubre,
   recetaRequerida,
   recetaSchema,
+  revisionRecetaSchema,
 } = load("../src/lib/validation/recetas.ts");
 
 const hoy = "2026-11-26";
@@ -57,9 +58,6 @@ assert.equal(
   "CHEQUE",
 );
 assert.equal(recetaRequerida(["SIN_CLASIFICAR"]), null);
-assert.ok(recetaCubre("CHEQUE", "SIMPLE"));
-assert.ok(recetaCubre("RETENIDA", "RETENIDA"));
-assert.ok(!recetaCubre("SIMPLE", "RETENIDA"));
 assert.ok(esControlado("RECETA_CHEQUE") && esControlado("RECETA_RETENIDA"));
 assert.ok(!esControlado("RECETA_SIMPLE"));
 
@@ -99,10 +97,10 @@ assert.equal(problemaReceta(undefined, null, hoy), null);
 assert.match(problemaReceta(undefined, "SIMPLE", hoy), /exigen receta simple/);
 assert.match(
   problemaReceta(parse({ tipo: "SIMPLE" }).data, "CHEQUE", hoy),
-  /no basta/,
+  /debe ser receta cheque/,
 );
 assert.equal(problemaReceta(ok, "CHEQUE", hoy), null);
-assert.equal(problemaReceta(ok, "SIMPLE", hoy), null);
+assert.match(problemaReceta(ok, "SIMPLE", hoy), /debe ser receta simple/);
 assert.match(
   problemaReceta(
     parse({ fechaEmision: "2026-11-27", vigenteHasta: "2026-12-01" }).data,
@@ -127,6 +125,42 @@ assert.equal(
 assert.match(
   problemaReceta(parse({ medicoRut: base.pacienteRut }).data, "CHEQUE", hoy),
   /médico no puede ser el paciente/,
+);
+
+const saldo = {
+  permiteParcial: true,
+  lineas: [{ medicamentoId: 1, cantidadPrescrita: 30, cantidadDispensada: 20 }],
+};
+const pedido = (medicamentoId, cantidad) => [
+  { medicamentoId, cantidad, nombre: "Presentación de prueba" },
+];
+assert.equal(problemaLineasReceta(saldo, pedido(1, 10)), null);
+assert.match(problemaLineasReceta(saldo, pedido(1, 11)), /saldo de 10/);
+assert.match(problemaLineasReceta(saldo, pedido(2, 1)), /no figuran/);
+const despachoCompleto = { ...saldo, permiteParcial: false };
+assert.match(
+  problemaLineasReceta(despachoCompleto, pedido(1, 9)),
+  /un solo despacho/,
+);
+assert.equal(problemaLineasReceta(despachoCompleto, pedido(1, 10)), null);
+assert.equal(
+  revisionRecetaSchema.safeParse({
+    resultado: "APROBADA",
+    sucursalId: 1,
+    receta: base,
+    referenciaDocumento: "ARCHIVO-1",
+    lineas: [],
+  }).success,
+  false,
+);
+assert.equal(
+  revisionRecetaSchema.parse({
+    resultado: "RECHAZADA",
+    sucursalId: 1,
+    referenciaDocumento: "  archivo-2  ",
+    motivo: "Revisión incompleta",
+  }).referenciaDocumento,
+  "ARCHIVO-2",
 );
 
 console.log("Reglas de recetas: OK");
