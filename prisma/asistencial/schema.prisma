@@ -38,6 +38,8 @@ model Usuario {
   telefono String?
   email    String  @unique
   password String
+  fotoPerfil Bytes?
+  fotoPerfilVersion String?
 
   activo Boolean @default(true)
 

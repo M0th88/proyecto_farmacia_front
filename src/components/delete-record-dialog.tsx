@@ -1,37 +1,55 @@
 "use client";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
-import { useMutation } from "@tanstack/react-query";
+import { type FormEvent, useId, useState } from "react";
 import { toast } from "sonner";
 import styles from "./admin-table.module.css";
 import { Button } from "./ui/button";
 import ui from "./ui/ui.module.css";
 
 export function DeleteRecordDialog({
-  open,
   title,
   description,
   onDelete,
   onClose,
 }: {
-  open: boolean;
   title: string;
   description: string;
-  onDelete: () => Promise<void>;
+  onDelete: (password: string) => Promise<void>;
   onClose: () => void;
 }) {
-  const mutation = useMutation({
-    mutationFn: onDelete,
-    onSuccess: () => {
+  const passwordId = useId();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const form = event.currentTarget;
+    const password = new FormData(form).get("password");
+    if (typeof password !== "string" || !password) return;
+    form.reset();
+    setError("");
+    setPending(true);
+    try {
+      await onDelete(password);
       toast.success("Registro eliminado.");
       onClose();
-    },
-    onError: (error) => toast.error(error.message),
-  });
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo eliminar el registro.",
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
     <AlertDialog.Root
-      open={open}
+      open
       onOpenChange={(value) => {
-        if (!value && !mutation.isPending) onClose();
+        if (!value && !pending) onClose();
       }}
     >
       <AlertDialog.Portal>
@@ -43,25 +61,39 @@ export function DeleteRecordDialog({
           <AlertDialog.Description className={ui.description}>
             {description}
           </AlertDialog.Description>
-          {mutation.isError && (
-            <p role="alert" className={styles.error}>
-              {mutation.error.message}
-            </p>
-          )}
-          <div className={styles.footer}>
-            <AlertDialog.Cancel asChild>
-              <Button variant="outline" disabled={mutation.isPending}>
-                Cancelar
+          <form
+            className={styles.deleteForm}
+            onSubmit={(event) => void submit(event)}
+            aria-busy={pending}
+          >
+            <label className={styles.field} htmlFor={passwordId}>
+              Confirma con tu contraseña actual
+              <input
+                id={passwordId}
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                maxLength={72}
+                disabled={pending}
+              />
+            </label>
+            {error && (
+              <p role="alert" className={styles.error}>
+                {error}
+              </p>
+            )}
+            <div className={styles.footer}>
+              <AlertDialog.Cancel asChild>
+                <Button variant="outline" disabled={pending}>
+                  Cancelar
+                </Button>
+              </AlertDialog.Cancel>
+              <Button type="submit" variant="danger" disabled={pending}>
+                {pending ? "Eliminando…" : "Eliminar"}
               </Button>
-            </AlertDialog.Cancel>
-            <Button
-              variant="danger"
-              disabled={mutation.isPending}
-              onClick={() => mutation.mutate()}
-            >
-              {mutation.isPending ? "Eliminando…" : "Eliminar"}
-            </Button>
-          </div>
+            </div>
+          </form>
         </AlertDialog.Content>
       </AlertDialog.Portal>
     </AlertDialog.Root>

@@ -54,11 +54,11 @@ export function saveUser(
     body: JSON.stringify(profile),
   });
 }
-export function deleteUser(pharmacy: Pharmacy, id: number) {
+export function deleteUser(pharmacy: Pharmacy, id: number, password: string) {
   return request<{ success: boolean }>(`/api/${pharmacy}/admin/usuarios`, {
     method: "DELETE",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id }),
+    body: JSON.stringify({ id, password }),
   });
 }
 export function saveOwnProfile(

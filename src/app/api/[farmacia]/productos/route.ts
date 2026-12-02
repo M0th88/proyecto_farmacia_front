@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  confirmDeletion,
+  deleteRecordSchema,
+} from "@/lib/auth/confirm-deletion";
 import type { Pharmacy } from "@/lib/auth/pharmacies";
 import { pharmacyRoute } from "@/lib/auth/pharmacy-route";
 import { getPharmacyUser } from "@/lib/auth/session";
@@ -106,19 +110,14 @@ export const PATCH = pharmacyRoute(async (request, pharmacy, db) => {
   }
 });
 export const DELETE = pharmacyRoute(async (request, pharmacy, db) => {
-  const user = await getPharmacyUser(pharmacy);
-  if (user?.rol.nombre !== "Administrador")
-    return Response.json(
-      { error: "Solo el administrador puede eliminar productos." },
-      { status: 403 },
-    );
-  const parsed = z
-    .object({ id: z.number().int().positive() })
-    .safeParse(await request.json().catch(() => null));
-  if (!parsed.success)
-    return Response.json({ error: "Producto inválido." }, { status: 400 });
+  const confirmation = await confirmDeletion(
+    request,
+    pharmacy,
+    deleteRecordSchema,
+  );
+  if (confirmation.error) return confirmation.error;
   try {
-    await deleteProduct(parsed.data.id, db);
+    await deleteProduct(confirmation.record.id, db);
     return Response.json({ success: true });
   } catch (error) {
     return Response.json(

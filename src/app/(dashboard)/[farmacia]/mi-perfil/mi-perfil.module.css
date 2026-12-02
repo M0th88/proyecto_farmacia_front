@@ -1,0 +1,99 @@
+.page {
+  max-width: 800px;
+}
+
+.card {
+  display: grid;
+  gap: 24px;
+  padding: clamp(16px, 4vw, 28px);
+}
+
+.photoSection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+}
+
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 112px;
+  height: 112px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #efefef;
+  color: #1e1e1e;
+  font-size: var(--text-2xl);
+  font-weight: 700;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photoForm {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.photoForm label {
+  font-weight: 700;
+}
+
+.photoForm input {
+  max-width: 100%;
+  font-size: var(--text-sm);
+}
+
+.photoForm input::file-selector-button {
+  margin-right: 8px;
+  padding: 6px 10px;
+  border: 1px solid #cdd3da;
+  border-radius: 6px;
+  background: #f7f8fa;
+  color: inherit;
+  cursor: pointer;
+}
+
+.hint,
+.error {
+  margin: 0;
+  color: #4c637e;
+  font-size: var(--text-sm);
+}
+
+.error {
+  color: #a80010;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 20px 0 0;
+  border-top: 1px solid #e4e7eb;
+}
+
+.details dt {
+  margin-bottom: 4px;
+  color: #4c637e;
+  font-size: var(--text-sm);
+}
+
+.details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

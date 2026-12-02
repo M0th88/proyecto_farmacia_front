@@ -4,13 +4,17 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { ProfileAvatar } from "@/components/profile-avatar";
 import { type Pharmacy, pharmacies } from "@/lib/auth/pharmacies";
 import styles from "./app-shell.module.css";
 import { AppSidebarTrigger } from "./app-sidebar-trigger";
 import { LogoutButton } from "./logout-button";
+import { NotificationsMenu } from "./notifications-menu";
 export type DashboardUser = {
+  id: number;
   name: string;
   role: string;
+  photoVersion: string | null;
   canSwitchPharmacy?: boolean;
 };
 
@@ -76,6 +80,7 @@ export function AppNavbar({
           mobileOpen={mobileOpen}
           toggleSidebar={toggleSidebar}
         />
+        <span className={styles.activePharmacy}>{pharmacy.name}</span>
       </div>
       <div className={styles.navbarEnd}>
         {canUsePos && (
@@ -88,6 +93,7 @@ export function AppNavbar({
             <span>POS</span>
           </Link>
         )}
+        {user && <NotificationsMenu pharmacy={selected} userId={user.id} />}
         <div
           ref={navMenu}
           className={styles.navMenu}
@@ -103,7 +109,11 @@ export function AppNavbar({
             type="button"
             className={styles.pharmacyButton}
             onClick={() => setNavOpen((open) => !open)}
-            aria-label={`Opciones de ${pharmacy.name}`}
+            aria-label={
+              user
+                ? `Opciones de perfil de ${user.name}`
+                : `Opciones de ${pharmacy.name}`
+            }
             aria-expanded={navOpen}
             aria-controls="pharmacy-nav-options"
           >
@@ -113,18 +123,13 @@ export function AppNavbar({
               </span>
               <span className={styles.role}>{user?.role ?? pharmacy.name}</span>
             </span>
-            <span className={styles.avatar} aria-hidden="true">
-              {user
-                ? user.name
-                    .split(" ")
-                    .filter(Boolean)
-                    .map((part) => part[0])
-                    .slice(0, 2)
-                    .join("")
-                : selected === "privada"
-                  ? "FP"
-                  : "FA"}
-            </span>
+            <ProfileAvatar
+              name={user?.name ?? pharmacy.name}
+              pharmacy={selected}
+              version={user?.photoVersion}
+              size={40}
+              className={styles.avatar}
+            />
             <svg
               width="16"
               height="16"
@@ -133,7 +138,7 @@ export function AppNavbar({
               stroke="currentColor"
               strokeWidth="2"
               aria-hidden="true"
-              className={navOpen ? styles.chevronOpen : undefined}
+              className={`${styles.profileChevron} ${navOpen ? styles.chevronOpen : ""}`}
             >
               <path d="m6 9 6 6 6-6" />
             </svg>
@@ -148,6 +153,14 @@ export function AppNavbar({
                 {user?.name ?? pharmacy.name}
                 <small>{user?.role ?? pharmacy.name}</small>
               </p>
+              {user && (
+                <Link
+                  href={`/${selected}/mi-perfil`}
+                  onClick={() => setNavOpen(false)}
+                >
+                  Ver mi perfil
+                </Link>
+              )}
               {user?.canSwitchPharmacy && (
                 <Link
                   href={`/${selected === "privada" ? "asistencial" : "privada"}`}

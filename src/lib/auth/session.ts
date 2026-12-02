@@ -53,6 +53,7 @@ const userFields = {
   activo: true,
   rolId: true,
   sucursalId: true,
+  fotoPerfilVersion: true,
   rol: true,
 } as const;
 

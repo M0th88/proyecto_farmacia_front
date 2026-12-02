@@ -8,7 +8,6 @@ import {
   Package,
   PackageX,
   Settings2,
-  ShoppingBag,
   Warehouse,
 } from "lucide-react";
 import Link from "next/link";
@@ -22,10 +21,7 @@ import {
 } from "@/lib/private/permissions";
 import styles from "./app-shell.module.css";
 
-const shortcuts = [
-  { label: "Panel", href: "/panel", icon: House },
-  { label: "Compras", href: "/compras", icon: ShoppingBag },
-] as const;
+const shortcuts = [{ label: "Panel", href: "/panel", icon: House }] as const;
 
 type NavLink = {
   label: string;
@@ -90,6 +86,7 @@ const groups: NavGroup[] = [
     links: [
       { label: "Productos y Empaques", href: "/productos-y-empaques" },
       { label: "Proveedores", href: "/proveedores" },
+      { label: "Compras", href: "/compras" },
       { label: "Convenios", href: "/convenios", solo: "privada" },
       { label: "Marcas", href: "/marcas" },
     ],

@@ -155,6 +155,13 @@
   height: auto;
   filter: brightness(0) invert(1);
 }
+.activePharmacy {
+  padding-inline-start: 16px;
+  border-inline-start: 1px solid #ffffff50;
+  font-size: var(--text-base);
+  font-weight: 600;
+  line-height: 1.2;
+}
 .iconButton {
   display: inline-flex;
   align-items: center;
@@ -257,10 +264,16 @@
   width: 40px;
   height: 40px;
   border-radius: 50%;
+  overflow: hidden;
   background: #efefef;
   color: #1e1e1e;
   font-size: var(--text-sm);
   font-weight: 600;
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .chevronOpen {
   transform: rotate(180deg);
@@ -387,13 +400,25 @@
     width: 140px;
   }
   .navbarStart {
+    display: grid;
+    grid-template-columns: auto auto;
     gap: 8px;
+    row-gap: 4px;
   }
   .desktopTrigger {
     display: none;
   }
   .mobileTrigger {
     display: inline-flex;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .activePharmacy {
+    grid-column: 1;
+    grid-row: 2;
+    padding: 0;
+    border: 0;
+    font-size: var(--text-xs);
   }
   .profile {
     display: none;
@@ -413,11 +438,27 @@
     padding-inline: 12px;
   }
   .logo {
-    width: 100px;
+    width: 84px;
   }
   .navbarStart,
   .navbarEnd {
     gap: 6px;
+  }
+  .navbarStart {
+    row-gap: 4px;
+  }
+  .activePharmacy {
+    max-width: 84px;
+  }
+  .mobileTrigger {
+    width: 36px;
+    padding: 6px;
+  }
+  .pharmacyButton {
+    padding-inline: 4px;
+  }
+  .profileChevron {
+    display: none;
   }
   .posLink {
     min-height: 44px;

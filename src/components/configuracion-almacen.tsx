@@ -4,9 +4,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
+import { enviar } from "@/lib/client-api";
 import type { Branch } from "@/lib/types/fefo-control";
 import styles from "./admin-table.module.css";
 import { TableSkeleton } from "./data-table";
+import { DeleteRecordDialog } from "./delete-record-dialog";
 import {
   type Action,
   InventarioActionDialog,
@@ -24,6 +26,7 @@ type Configuracion = {
   sucursales: Branch[];
   ubicaciones: Ubicacion[];
   puedeConfigurar: boolean;
+  puedeEliminar: boolean;
 };
 
 export type VistaAlmacen = "Sucursales" | "Ubicaciones";
@@ -132,6 +135,10 @@ const destino = "/api/privada/fefo";
 export function ConfiguracionAlmacen({ vista }: { vista: VistaAlmacen }) {
   const client = useQueryClient();
   const [action, setAction] = useState<Action | null>(null);
+  const [deleting, setDeleting] = useState<{
+    id: number;
+    nombre: string;
+  } | null>(null);
   const query = useQuery<Configuracion>({
     queryKey: ["fefo-configuracion"],
     queryFn: async ({ signal }) => {
@@ -178,7 +185,8 @@ export function ConfiguracionAlmacen({ vista }: { vista: VistaAlmacen }) {
       </section>
     );
 
-  const { sucursales, ubicaciones, puedeConfigurar } = query.data;
+  const { sucursales, ubicaciones, puedeConfigurar, puedeEliminar } =
+    query.data;
   const esSucursal = vista === "Sucursales";
   const sucursalesPorId = new Map(
     sucursales.map((item) => [item.id, item.nombre]),
@@ -247,14 +255,25 @@ export function ConfiguracionAlmacen({ vista }: { vista: VistaAlmacen }) {
                             : "Deshabilitado"}
                         </td>
                         <td>
-                          {puedeConfigurar && (
-                            <Button
-                              variant="outline"
-                              onClick={() => abrir(sucursalAction(sucursal))}
-                            >
-                              Configurar
-                            </Button>
-                          )}
+                          <div className={styles.inline}>
+                            {puedeConfigurar && (
+                              <Button
+                                variant="outline"
+                                onClick={() => abrir(sucursalAction(sucursal))}
+                              >
+                                Configurar
+                              </Button>
+                            )}
+                            {puedeEliminar && (
+                              <Button
+                                variant="outline"
+                                onClick={() => setDeleting(sucursal)}
+                                aria-label={`Eliminar sucursal ${sucursal.nombre}`}
+                              >
+                                Eliminar
+                              </Button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -276,17 +295,28 @@ export function ConfiguracionAlmacen({ vista }: { vista: VistaAlmacen }) {
                             : "Sin sucursal asignada"}
                         </td>
                         <td>
-                          {puedeConfigurar && !ubicacion.sucursalId && (
-                            <Button
-                              variant="outline"
-                              disabled={!sucursales.length}
-                              onClick={() =>
-                                abrir(ubicacionAction(sucursales, ubicacion))
-                              }
-                            >
-                              Asignar
-                            </Button>
-                          )}
+                          <div className={styles.inline}>
+                            {puedeConfigurar && !ubicacion.sucursalId && (
+                              <Button
+                                variant="outline"
+                                disabled={!sucursales.length}
+                                onClick={() =>
+                                  abrir(ubicacionAction(sucursales, ubicacion))
+                                }
+                              >
+                                Asignar
+                              </Button>
+                            )}
+                            {puedeEliminar && (
+                              <Button
+                                variant="outline"
+                                onClick={() => setDeleting(ubicacion)}
+                                aria-label={`Eliminar ubicación ${ubicacion.nombre}`}
+                              >
+                                Eliminar
+                              </Button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -301,6 +331,21 @@ export function ConfiguracionAlmacen({ vista }: { vista: VistaAlmacen }) {
           </p>
         )}
       </div>
+      {deleting && (
+        <DeleteRecordDialog
+          title={esSucursal ? "Eliminar sucursal" : "Eliminar ubicación"}
+          description={`¿Estás seguro de eliminar ${deleting.nombre}? Esta acción es permanente.`}
+          onClose={() => setDeleting(null)}
+          onDelete={async (password) => {
+            await enviar(destino, "DELETE", {
+              id: deleting.id,
+              tipo: esSucursal ? "sucursal" : "ubicacion",
+              password,
+            });
+            await client.invalidateQueries();
+          }}
+        />
+      )}
       {action && (
         <InventarioActionDialog
           action={action}

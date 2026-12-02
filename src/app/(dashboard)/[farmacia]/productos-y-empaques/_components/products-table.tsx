@@ -227,12 +227,11 @@ export function ProductsTable({
       )}
       {deleted && (
         <DeleteRecordDialog
-          open
           title="Eliminar producto"
-          description={`¿Eliminar ${deleted.nombre}? Solo se pueden eliminar productos sin lotes ni ventas. Esta acción es permanente.`}
+          description={`¿Estás seguro de eliminar ${deleted.nombre}? Solo se pueden eliminar productos sin lotes ni ventas. Esta acción es permanente.`}
           onClose={() => setDeleted(null)}
-          onDelete={async () => {
-            await removeProduct(pharmacy, deleted.id);
+          onDelete={async (password) => {
+            await removeProduct(pharmacy, deleted.id, password);
             await Promise.all(
               [productsQueryKey, stockQueryKey, stockOptionsQueryKey].map(
                 (queryKey) => client.invalidateQueries({ queryKey }),

@@ -160,6 +160,10 @@ La migración de catálogo integrada admite que `codigoCatalogo` ya exista por l
 
 ## Usuarios y Roles
 
+El menú de usuario incluye **Ver mi perfil** en `/privada/mi-perfil` y `/asistencial/mi-perfil`. Muestra los datos de la cuenta y permite agregar, cambiar o quitar la foto que aparece en el navbar. La foto se guarda en la base de la farmacia correspondiente. Para habilitarla, aplica `npm run db:deploy` y regenera los clientes con `npm run prisma:generate`.
+
+La campana junto al perfil muestra alertas vigentes según los permisos de la cuenta. Incluye lotes vencidos o próximos a vencer, stock bajo y cuarentenas pendientes. En Farmacia Privada también muestra retiros de mercado activos y compras atrasadas. Cada alerta abre el módulo correspondiente.
+
 El menú del usuario en el navbar incluye **Configuración**, que abre `/privada/configuracion` en una nueva pestaña. Cualquier usuario autenticado puede editar allí sus propios datos y contraseña, con el mismo formulario y validaciones de Usuarios. El formulario compartido está en `src/components/user-profile-form.tsx`. El rol y el estado de la cuenta son de solo lectura. `PATCH /api/privada/perfil` obtiene la cuenta desde la sesión, rechaza identificadores ajenos y campos de rol/estado, y nunca devuelve hashes. La gestión de roles y la edición de roles asignados siguen reservadas al Administrador en las rutas administrativas.
 
 `/privada/usuarios` conserva la tabla de usuarios, el modal **Crear usuario** y sus acciones de ver detalles, editar y eliminar. La edición individual está en `/privada/usuarios/editar?usuario=ID`.

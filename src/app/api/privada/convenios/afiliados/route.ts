@@ -1,3 +1,7 @@
+import {
+  confirmDeletion,
+  deleteRecordSchema,
+} from "@/lib/auth/confirm-deletion";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { afiliadoSchema } from "@/lib/validation/convenios";
 import { adminConvenios, primerError } from "../_auth";
@@ -26,11 +30,13 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const auth = await adminConvenios();
-  if (auth.error) return auth.error;
-  const id = Number(new URL(request.url).searchParams.get("id"));
-  if (!Number.isInteger(id) || id <= 0)
-    return Response.json({ error: "Afiliado inválido." }, { status: 400 });
+  const confirmation = await confirmDeletion(
+    request,
+    "privada",
+    deleteRecordSchema,
+  );
+  if (confirmation.error) return confirmation.error;
+  const { id } = confirmation.record;
   const r = await prismaPrivada.clienteConvenio.deleteMany({ where: { id } });
   return r.count
     ? Response.json({ eliminado: id })

@@ -11,7 +11,7 @@ export const instant = false;
 
 export default async function ConveniosPage({ params }: PharmacyParams) {
   const pharmacy = await resolvePharmacy(params);
-  await requirePharmacySection(pharmacy, "/convenios");
+  const user = await requirePharmacySection(pharmacy, "/convenios");
   if (pharmacy !== "privada")
     return (
       <section className="pos-shell">
@@ -27,5 +27,10 @@ export default async function ConveniosPage({ params }: PharmacyParams) {
       </section>
     );
   await connection();
-  return <Convenios inicial={await listarConvenios()} />;
+  return (
+    <Convenios
+      inicial={await listarConvenios()}
+      canDelete={user.rol.nombre === "Administrador"}
+    />
+  );
 }

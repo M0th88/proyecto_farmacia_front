@@ -1,8 +1,13 @@
 import { z } from "zod";
 import { Prisma } from "@/generated/privada/client";
+import {
+  confirmDeletion,
+  deleteRecordSchema,
+} from "@/lib/auth/confirm-deletion";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { canOperate } from "@/lib/fefo";
 import { currentPrivateUser } from "@/lib/private/auth";
+import { deleteWarehouseRecord } from "@/lib/private/delete-warehouse-record";
 import { receiveFefo } from "@/lib/private/fefo-inventory";
 import { stockDate, stockExpiry } from "@/lib/private/stock-dates";
 import { lotStates, receiptSchema } from "@/lib/types/fefo";
@@ -107,6 +112,7 @@ export async function GET(request: Request) {
       sucursales,
       ubicaciones,
       puedeConfigurar: canOperate(user, "inventario_configurar"),
+      puedeEliminar: user.rol.nombre === "Administrador",
     });
   }
   const [sucursales, ubicaciones, revisiones, stocks] = await Promise.all([
@@ -158,6 +164,37 @@ export async function GET(request: Request) {
     },
   });
 }
+const warehouseDeletionSchema = deleteRecordSchema.extend({
+  tipo: z.enum(["sucursal", "ubicacion"]),
+});
+
+export async function DELETE(request: Request) {
+  const confirmation = await confirmDeletion(
+    request,
+    "privada",
+    warehouseDeletionSchema,
+  );
+  if (confirmation.error) return confirmation.error;
+  const { id, tipo } = confirmation.record;
+  const result = await deleteWarehouseRecord(tipo, id);
+  if (result === "missing")
+    return Response.json(
+      { error: "El registro ya no existe." },
+      { status: 404 },
+    );
+  if (result === "in-use")
+    return Response.json(
+      {
+        error:
+          tipo === "sucursal"
+            ? "La sucursal tiene ubicaciones, usuarios o ventas vinculadas."
+            : "La ubicación tiene existencias, movimientos, revisiones o ventas vinculadas.",
+      },
+      { status: 409 },
+    );
+  return Response.json({ success: true });
+}
+
 export async function POST(request: Request) {
   const user = await currentPrivateUser();
   if (!user || !canOperate(user, "inventario"))

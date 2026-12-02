@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  confirmDeletion,
+  deleteRecordSchema,
+} from "@/lib/auth/confirm-deletion";
 import { pharmacyRoute } from "@/lib/auth/pharmacy-route";
 import { noAdmin, pharmacyAdmin } from "@/lib/private/admin";
 import {
@@ -177,18 +181,15 @@ export const PATCH = pharmacyRoute(async (request, pharmacy, db) => {
 });
 
 export const DELETE = pharmacyRoute(async (request, pharmacy, db) => {
-  if (!(await pharmacyAdmin(pharmacy))) return noAdmin();
-  const parsed = z
-    .object({ id: z.number().int().positive() })
-    .safeParse(await request.json().catch(() => null));
-  if (!parsed.success)
-    return Response.json(
-      { error: "Selecciona un rol válido." },
-      { status: 400 },
-    );
+  const confirmation = await confirmDeletion(
+    request,
+    pharmacy,
+    deleteRecordSchema,
+  );
+  if (confirmation.error) return confirmation.error;
   try {
     const role = await db.rol.findUnique({
-      where: { id: parsed.data.id },
+      where: { id: confirmation.record.id },
       select: roleSelect,
     });
     if (!role)

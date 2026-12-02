@@ -19,6 +19,7 @@ export async function checkCredentials(
   pharmacy: Pharmacy,
   identifier: string,
   password: string,
+  expectedUserId?: number,
 ) {
   const normalized = normalizeIdentifier(identifier);
   const key = `${pharmacy}:${normalized}`;
@@ -29,9 +30,13 @@ export async function checkCredentials(
   if (previous && previous.failures >= 5)
     return {
       error: "Demasiados intentos. Intenta nuevamente en 15 minutos.",
+      rateLimited: true,
     } as const;
   if (attempts.size >= 10000 && !previous)
-    return { error: "Intenta nuevamente más tarde." } as const;
+    return {
+      error: "Intenta nuevamente más tarde.",
+      rateLimited: true,
+    } as const;
   const where = normalized.includes("@")
     ? { email: { equals: normalized, mode: "insensitive" as const } }
     : {
@@ -40,7 +45,7 @@ export async function checkCredentials(
         })),
       };
   const user = await pharmacyDb(pharmacy).usuario.findFirst({
-    where,
+    where: expectedUserId === undefined ? where : { id: expectedUserId },
     select: {
       id: true,
       activo: true,

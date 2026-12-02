@@ -3,6 +3,7 @@
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
+import { DeleteRecordDialog } from "@/components/delete-record-dialog";
 import { Modal } from "@/components/ui/modal";
 import type { ListadoConvenios } from "@/lib/private/convenios";
 import { formatRut } from "@/lib/user-input";
@@ -41,10 +42,20 @@ async function enviar(url: string, method: string, body?: unknown) {
   return data;
 }
 
-export function Convenios({ inicial }: { inicial: ListadoConvenios }) {
+export function Convenios({
+  inicial,
+  canDelete,
+}: {
+  inicial: ListadoConvenios;
+  canDelete: boolean;
+}) {
   const router = useRouter();
   const id = useId();
   const [editando, setEditando] = useState<Borrador | null>(null);
+  const [deleting, setDeleting] = useState<{
+    id: number;
+    nombre: string;
+  } | null>(null);
   const [afiliado, setAfiliado] = useState({
     rut: "",
     nombre: "",
@@ -291,27 +302,17 @@ export function Convenios({ inicial }: { inicial: ListadoConvenios }) {
                       {!c.convenioActivo && " (inactivo)"}
                     </small>
                   </div>
-                  <button
-                    type="button"
-                    className={styles.icono}
-                    aria-label={`Quitar afiliación de ${c.nombre}`}
-                    disabled={ocupado}
-                    onClick={() => {
-                      if (
-                        !window.confirm(`¿Quitar el convenio de ${c.nombre}?`)
-                      )
-                        return;
-                      void accion(async () => {
-                        await enviar(
-                          `/api/privada/convenios/afiliados?id=${c.id}`,
-                          "DELETE",
-                        );
-                        return `Se quitó el convenio de ${c.nombre}.`;
-                      });
-                    }}
-                  >
-                    <Trash2 aria-hidden size={16} />
-                  </button>
+                  {canDelete && (
+                    <button
+                      type="button"
+                      className={styles.icono}
+                      aria-label={`Quitar afiliación de ${c.nombre}`}
+                      disabled={ocupado}
+                      onClick={() => setDeleting(c)}
+                    >
+                      <Trash2 aria-hidden size={16} />
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -325,6 +326,20 @@ export function Convenios({ inicial }: { inicial: ListadoConvenios }) {
         </section>
       </div>
 
+      {deleting && (
+        <DeleteRecordDialog
+          title="Quitar afiliación"
+          description={`¿Estás seguro de quitar la afiliación de ${deleting.nombre}?`}
+          onClose={() => setDeleting(null)}
+          onDelete={async (password) => {
+            await enviar("/api/privada/convenios/afiliados", "DELETE", {
+              id: deleting.id,
+              password,
+            });
+            router.refresh();
+          }}
+        />
+      )}
       <Modal
         open={editando !== null}
         onOpenChange={(open) => !ocupado && !open && setEditando(null)}

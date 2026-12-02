@@ -27,6 +27,8 @@ async function PharmacyContent({
         user={{
           name: [user.nombre, user.apellido].filter(Boolean).join(" "),
           role: isSuperAdmin(user) ? "Superadministrador" : user.rol.nombre,
+          id: user.id,
+          photoVersion: user.fotoPerfilVersion,
           canSwitchPharmacy: isSuperAdmin(user),
         }}
       >

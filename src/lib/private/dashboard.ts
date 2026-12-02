@@ -13,6 +13,7 @@ import type { DashboardData } from "@/lib/types/panel";
 export async function dashboardSnapshot(
   db?: PharmacyDb,
   access = { sales: true, inventory: true },
+  scope?: { sucursalId: number; diasAlerta: number },
 ): Promise<DashboardData> {
   const now = new Date();
   const today = stockDate(now);
@@ -63,7 +64,21 @@ export async function dashboardSnapshot(
       ? []
       : db
         ? db.medicamento.findMany(productsQuery)
-        : prismaPrivada.medicamento.findMany(productsQuery),
+        : prismaPrivada.medicamento.findMany({
+            select: {
+              ...productsQuery.select,
+              lotes: {
+                include: {
+                  stocks: {
+                    ...productsQuery.select.lotes.include.stocks,
+                    where: scope
+                      ? { ubicacion: { sucursalId: scope.sucursalId } }
+                      : undefined,
+                  },
+                },
+              },
+            },
+          }),
   ]);
   const inventory = { vigente: 0, proximo: 0, vencido: 0 };
   const lows: DashboardData["bajos"] = [];
@@ -89,7 +104,7 @@ export async function dashboardSnapshot(
         if (days <= 30) inventory.proximo += quantity;
         else inventory.vigente += quantity;
       }
-      if (quantity > 0 && days <= 30)
+      if (quantity > 0 && days <= (scope?.diasAlerta ?? 30))
         expiries.push({
           id: lot.id,
           nombre: product.nombre,

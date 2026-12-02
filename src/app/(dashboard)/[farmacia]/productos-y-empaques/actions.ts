@@ -64,11 +64,15 @@ export const saveProduct = (
   });
 export const getProduct = (pharmacy: Pharmacy, id: number) =>
   request<ProductDetail>(pharmacy, `?id=${id}`);
-export const removeProduct = (pharmacy: Pharmacy, id: number) =>
+export const removeProduct = (
+  pharmacy: Pharmacy,
+  id: number,
+  password: string,
+) =>
   request<{ success: boolean }>(pharmacy, "", {
     method: "DELETE",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id }),
+    body: JSON.stringify({ id, password }),
   });
 
 export const getProductLabel = (pharmacy: Pharmacy, id: number) =>

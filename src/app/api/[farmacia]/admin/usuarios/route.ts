@@ -1,6 +1,10 @@
 import bcrypt from "bcrypt";
 import { z } from "zod";
 import {
+  confirmDeletion,
+  deleteRecordSchema,
+} from "@/lib/auth/confirm-deletion";
+import {
   changedIdentity,
   identityExistsInOtherPharmacy,
   isReservedIdentity,
@@ -237,20 +241,20 @@ export const PATCH = pharmacyRoute(async (request, pharmacy, db) => {
 });
 
 export const DELETE = pharmacyRoute(async (request, pharmacy, db) => {
-  const admin = await pharmacyAdmin(pharmacy);
-  if (!admin) return noAdmin();
-  const parsed = z
-    .object({ id: z.number().int().positive() })
-    .safeParse(await request.json().catch(() => null));
-  if (!parsed.success)
-    return Response.json({ error: "Usuario inválido." }, { status: 400 });
-  if (parsed.data.id === admin.id)
+  const confirmation = await confirmDeletion(
+    request,
+    pharmacy,
+    deleteRecordSchema,
+  );
+  if (confirmation.error) return confirmation.error;
+  const { id } = confirmation.record;
+  if (id === confirmation.adminId)
     return Response.json(
       { error: "No puedes eliminar tu propia cuenta." },
       { status: 400 },
     );
   const target = await db.usuario.findUnique({
-    where: { id: parsed.data.id },
+    where: { id },
     select: { id: true, email: true, rut: true },
   });
   if (!target)
