@@ -4,6 +4,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useQuery } from "@tanstack/react-query";
 import { Bell, ChevronRight, CircleAlert } from "lucide-react";
 import Link from "next/link";
+import { LoadingLines } from "@/components/section-loading";
 import type { Pharmacy } from "@/lib/auth/pharmacies";
 import type { Notificacion } from "@/lib/types/notificaciones";
 import styles from "./notifications-menu.module.css";
@@ -71,9 +72,13 @@ export function NotificationsMenu({
             Notificaciones
           </DropdownMenu.Label>
           {isPending && (
-            <p className={styles.status} role="status">
-              Cargando alertas…
-            </p>
+            <div
+              className={styles.status}
+              role="status"
+              aria-label="Cargando alertas"
+            >
+              <LoadingLines />
+            </div>
           )}
           {isError ? (
             <>

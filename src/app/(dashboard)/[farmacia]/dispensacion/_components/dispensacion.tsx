@@ -3,6 +3,7 @@
 import { CheckCircle2, Search, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useId, useRef, useState } from "react";
+import { LoadingPanel } from "@/components/section-loading";
 import type { FichaPaciente } from "@/lib/asistencial/dispensacion";
 import { formatRut } from "@/lib/user-input";
 import {
@@ -51,12 +52,16 @@ export function Dispensacion({
   const [observaciones, setObservaciones] = useState("");
   const [error, setError] = useState("");
   const [exito, setExito] = useState("");
-  const [ocupado, setOcupado] = useState(false);
+  const [operacion, setOperacion] = useState<"buscar" | "confirmar" | null>(
+    null,
+  );
+  const ocupado = operacion !== null;
+  const buscando = operacion === "buscar";
   const [clave, setClave] = useState(() => crypto.randomUUID());
   const ultimoEnvio = useRef<string | null>(null);
 
   async function buscar(rutBuscado = rut) {
-    setOcupado(true);
+    setOperacion("buscar");
     setError("");
     try {
       const r = await fetch(
@@ -80,7 +85,7 @@ export function Dispensacion({
       setFicha(null);
       setError(e instanceof Error ? e.message : "Error de conexión.");
     } finally {
-      setOcupado(false);
+      setOperacion(null);
     }
   }
 
@@ -120,7 +125,7 @@ export function Dispensacion({
       }
     }
     ultimoEnvio.current = body;
-    setOcupado(true);
+    setOperacion("confirmar");
     try {
       const r = await fetch("/api/asistencial/dispensaciones", {
         method: "POST",
@@ -146,7 +151,7 @@ export function Dispensacion({
         "No se pudo confirmar el resultado. Reintenta con los mismos datos o consulta el historial del paciente.",
       );
     } finally {
-      setOcupado(false);
+      setOperacion(null);
     }
   }
 
@@ -186,7 +191,7 @@ export function Dispensacion({
             />
           </label>
           <button type="submit" disabled={!rut || ocupado}>
-            <Search aria-hidden size={16} /> Buscar
+            <Search aria-hidden size={16} /> {buscando ? "Buscando…" : "Buscar"}
           </button>
         </form>
         {exito && (
@@ -201,7 +206,18 @@ export function Dispensacion({
         )}
       </section>
 
-      {ficha && (
+      {buscando && (
+        <div
+          className={styles.columnas}
+          role="status"
+          aria-label="Cargando ficha del paciente"
+        >
+          <LoadingPanel title="Ficha del paciente" />
+          <LoadingPanel />
+        </div>
+      )}
+
+      {ficha && !buscando && (
         <div className={styles.columnas}>
           <section className="pos-panel">
             <div className={styles.paciente}>
@@ -464,7 +480,7 @@ export function Dispensacion({
         </div>
       )}
 
-      {ficha && ficha.historial.length > 0 && (
+      {ficha && !buscando && ficha.historial.length > 0 && (
         <section className="pos-panel">
           <div className="pos-title">
             <h2>Últimas entregas</h2>

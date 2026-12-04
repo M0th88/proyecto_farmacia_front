@@ -4,12 +4,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import styles from "@/components/admin-table.module.css";
-import { TableSkeleton } from "@/components/data-table";
 import { DeleteRecordDialog } from "@/components/delete-record-dialog";
 import {
   type Action,
   InventarioActionDialog,
 } from "@/components/inventario-action-dialog";
+import { TableSkeleton } from "@/components/table-skeleton";
 import { Button } from "@/components/ui/button";
 import { enviar } from "@/lib/client-api";
 import type { Branch } from "@/lib/types/fefo-control";

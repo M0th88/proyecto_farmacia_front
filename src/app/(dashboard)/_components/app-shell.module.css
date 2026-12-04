@@ -320,6 +320,10 @@
   min-height: calc(100svh - var(--navbar-height));
   padding: 40px 32px;
 }
+.main:has([data-pos-workspace]) {
+  --pos-page-padding-block: 12px;
+  padding: var(--pos-page-padding-block) clamp(12px, 2vw, 28px);
+}
 .mobileSidebar {
   position: fixed;
   inset: var(--navbar-height) auto 0 0;

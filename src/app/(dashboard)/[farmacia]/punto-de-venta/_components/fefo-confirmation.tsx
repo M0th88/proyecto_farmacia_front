@@ -2,6 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import formStyles from "@/components/admin-table.module.css";
+import { TableSkeleton } from "@/components/table-skeleton";
 import { Button } from "@/components/ui/button";
 import type { FefoPlan } from "@/lib/types/fefo";
 import type { VentaConfirmada } from "@/lib/types/punto-de-venta";
@@ -138,7 +139,18 @@ export function FefoConfirmation(props: Props) {
   }
   return (
     <div style={{ display: "grid", gap: 16 }}>
-      {query.isPending && <p>Preparando lotes aptos…</p>}
+      {query.isFetching && !query.isError && (
+        <TableSkeleton
+          headers={[
+            "Producto / presentación",
+            "Lote",
+            "Vencimiento (envase)",
+            "Ubicación",
+            "Cantidad",
+          ]}
+          rows={3}
+        />
+      )}
       {query.isError && <p role="alert">{query.error.message}</p>}
       {plan && (
         <>

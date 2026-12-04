@@ -6,7 +6,6 @@ import {
 } from "@/lib/auth/pharmacy-scope";
 import type { VistaInventario } from "@/lib/types/cuarentena";
 import { InventarioCuarentena } from "./inventario-cuarentena";
-import { SectionLoading } from "./section-loading";
 
 const sections = {
   SANITARIA: "/cuarentena-sanitaria",
@@ -26,11 +25,11 @@ async function Contenido({
 export function InventarioCuarentenaPage(
   props: PharmacyParams & {
     vista: Exclude<VistaInventario, "SEGREGAR">;
-    titulo: string;
+    fallback: React.ReactNode;
   },
 ) {
   return (
-    <Suspense fallback={<SectionLoading title={props.titulo} />}>
+    <Suspense fallback={props.fallback}>
       <Contenido {...props} />
     </Suspense>
   );

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { isPharmacy } from "@/lib/auth/pharmacies";
 import { getPharmacyUser } from "@/lib/auth/session";
 import { LoginCard } from "../_components/login-card";
+import LoginLoading from "./loading";
 
 export const metadata = { title: "Iniciar sesión | Farmacias INACAP" };
 export const instant = false;
@@ -22,7 +23,7 @@ export default function LoginPage(props: {
   params: Promise<{ pharmacy: string }>;
 }) {
   return (
-    <Suspense fallback={<p role="status">Cargando inicio de sesión…</p>}>
+    <Suspense fallback={<LoginLoading />}>
       <LoginContent {...props} />
     </Suspense>
   );

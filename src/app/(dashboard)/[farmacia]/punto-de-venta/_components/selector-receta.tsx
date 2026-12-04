@@ -35,6 +35,7 @@ export function SelectorReceta({
   puedeRevisar,
   seleccionada,
   onChange,
+  onPendingChange,
   disabled,
 }: {
   tipo: TipoReceta;
@@ -43,6 +44,7 @@ export function SelectorReceta({
   puedeRevisar: boolean;
   seleccionada?: RecetaPos;
   onChange: (receta?: RecetaPos) => void;
+  onPendingChange: (pending: boolean) => void;
   disabled: boolean;
 }) {
   const [numero, setNumero] = useState("");
@@ -79,6 +81,7 @@ export function SelectorReceta({
     setEstado("");
     setError("");
     setOcupado(true);
+    onPendingChange(true);
     try {
       const params = new URLSearchParams({
         id: String(parsed.data.id),
@@ -103,6 +106,7 @@ export function SelectorReceta({
       );
     } finally {
       setOcupado(false);
+      onPendingChange(false);
     }
   }
 
@@ -136,6 +140,7 @@ export function SelectorReceta({
     if (!parsed.success)
       return setError(parsed.error.issues[0]?.message ?? "Revisa los datos.");
     setOcupado(true);
+    onPendingChange(true);
     try {
       const response = await fetch("/api/privada/recetas", {
         method: "POST",
@@ -162,6 +167,7 @@ export function SelectorReceta({
       );
     } finally {
       setOcupado(false);
+      onPendingChange(false);
     }
   }
 

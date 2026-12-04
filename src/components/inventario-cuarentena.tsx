@@ -21,8 +21,13 @@ import { CuarentenaNav } from "./cuarentena-nav";
 import { EtiquetaExistencia } from "./etiqueta-existencia";
 import g from "./gestion.module.css";
 import styles from "./inventario-cuarentena.module.css";
+import {
+  cuarentenaMetrics,
+  InventarioCuarentenaTableLoading,
+  vencidosMetrics,
+} from "./inventario-cuarentena-loading";
 import { usePharmacy } from "./pharmacy-provider";
-import { LoadingLines } from "./section-loading";
+import { LoadingMetrics } from "./section-loading";
 import { Modal } from "./ui/modal";
 
 type Vista = Exclude<VistaInventario, "SEGREGAR">;
@@ -224,14 +229,18 @@ export function InventarioCuarentena({ vista }: { vista: Vista }) {
         </div>
       </header>
 
-      <div className="pos-metrics">
-        {metricas.map((m) => (
-          <div key={m.label}>
-            <small>{m.label}</small>
-            <strong>{datos.isPending ? "—" : m.valor}</strong>
-          </div>
-        ))}
-      </div>
+      {datos.isPending ? (
+        <LoadingMetrics labels={casos ? cuarentenaMetrics : vencidosMetrics} />
+      ) : (
+        <div className="pos-metrics">
+          {metricas.map((m) => (
+            <div key={m.label}>
+              <small>{m.label}</small>
+              <strong>{m.valor}</strong>
+            </div>
+          ))}
+        </div>
+      )}
 
       {aviso && (
         <p className={g.ok} role="status">
@@ -269,7 +278,7 @@ export function InventarioCuarentena({ vista }: { vista: Vista }) {
           )}
         </div>
 
-        {datos.isPending && <LoadingLines />}
+        {datos.isPending && <InventarioCuarentenaTableLoading casos={casos} />}
         {datos.isError && (
           <p className={g.error} role="alert">
             {datos.error.message}{" "}

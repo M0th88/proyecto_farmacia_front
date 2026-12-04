@@ -1,5 +1,5 @@
 ﻿import styles from "@/components/admin-table.module.css";
-import { TableSkeleton } from "@/components/data-table";
+import { TableSkeleton } from "@/components/table-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { columnasSegregar } from "./_components/table-config";
 

@@ -16,11 +16,13 @@ export function ConvenioCliente({
   aplicado,
   descuento,
   onChange,
+  onPendingChange,
   disabled,
 }: {
   aplicado: ConvenioAplicado | null;
   descuento: number;
   onChange: (c: ConvenioAplicado | null) => void;
+  onPendingChange: (pending: boolean) => void;
   disabled?: boolean;
 }) {
   const id = useId();
@@ -30,11 +32,13 @@ export function ConvenioCliente({
   );
 
   async function buscar() {
+    if (disabled || estado.cargando) return;
     setEstado({ cargando: true });
+    onPendingChange(true);
     try {
       const r = await fetch(
         `/api/privada/convenios/cliente?rut=${encodeURIComponent(rut)}`,
-        { cache: "no-store" },
+        { cache: "no-store", signal: AbortSignal.timeout(15000) },
       );
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.error ?? "No se pudo consultar.");
@@ -42,6 +46,8 @@ export function ConvenioCliente({
       setEstado({});
     } catch (e) {
       setEstado({ error: e instanceof Error ? e.message : "Error." });
+    } finally {
+      onPendingChange(false);
     }
   }
 

@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LoadingLines } from "@/components/section-loading";
+import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import type { PrivatePermission } from "@/lib/private/permissions";
 import {
@@ -93,12 +94,19 @@ export function PuntoDeVentaPrivada({
   const [cargando, setCargando] = useState(false);
   const [cargandoSucursales, setCargandoSucursales] = useState(true);
   const [cobrando, setCobrando] = useState(false);
+  const [cobroAbierto, setCobroAbierto] = useState(false);
+  const [errorCobro, setErrorCobro] = useState("");
+  const [consultasPendientes, setConsultasPendientes] = useState<
+    Partial<Record<TipoReceta | "convenio", boolean>>
+  >({});
   const [recetasPorSucursal, setRecetasPorSucursal] = useState<
     Record<number, Partial<Record<TipoReceta, RecetaPos>>>
   >({});
   const [recetaIdsEnviadas, setRecetaIdsEnviadas] = useState<number[]>([]);
   const [convenio, setConvenio] = useState<ConvenioAplicado | null>(null);
   const bloqueado = cobrando || preparing !== null;
+  const consultando = Object.values(consultasPendientes).some(Boolean);
+  const impedirCerrarCobro = cobrando || reintentar || consultando;
   const lector = useRef<HTMLInputElement>(null);
   const confirmacion = useRef<HTMLAnchorElement>(null);
   const documentoUrl = ultimaVenta
@@ -258,15 +266,16 @@ export function PuntoDeVentaPrivada({
     } else setMensaje("La cantidad supera el stock disponible.");
   }
   function cobrar() {
-    if (!branch || bloqueado) return;
+    if (!branch || bloqueado || consultando) return;
+    setErrorCobro("");
     if (!lineas.length || lineas.length !== items.length) {
-      setMensaje(
+      setErrorCobro(
         "Quita del carrito los productos que ya no están disponibles.",
       );
       return;
     }
     if (!montoPos.safeParse(subtotal).success || !descuentoValido) {
-      setMensaje("Revisa el subtotal y el importe del descuento.");
+      setErrorCobro("Revisa el subtotal y el importe del descuento.");
       return;
     }
     if (
@@ -275,11 +284,11 @@ export function PuntoDeVentaPrivada({
         !montoPos.safeParse(Number(recibido)).success ||
         Number(recibido) < total)
     ) {
-      setMensaje("Ingresa un importe válido que cubra el total.");
+      setErrorCobro("Ingresa un importe válido que cubra el total.");
       return;
     }
     if (pago !== "EFECTIVO" && !pagoVerificado) {
-      setMensaje(
+      setErrorCobro(
         "Confirma que el pago fue recibido antes de registrar la venta.",
       );
       return;
@@ -290,7 +299,7 @@ export function PuntoDeVentaPrivada({
       const campo = camposFacturacion.find(
         ({ nombre }) => nombre === problema?.path[0],
       );
-      setMensaje(
+      setErrorCobro(
         campo
           ? `Revisa el campo de facturación «${campo.etiqueta}».`
           : "Revisa los datos de facturación.",
@@ -301,11 +310,11 @@ export function PuntoDeVentaPrivada({
     for (const tipo of tiposNecesarios) {
       const receta = recetasSeleccionadas?.[tipo];
       if (!receta)
-        return setMensaje(
+        return setErrorCobro(
           `Selecciona una ${etiquetaTipoReceta[tipo].toLowerCase()} revisada.`,
         );
       if (receta.vigenteHasta < hoyChile())
-        return setMensaje(`La receta #${receta.id} está vencida.`);
+        return setErrorCobro(`La receta #${receta.id} está vencida.`);
       const problema = problemaLineasReceta(
         receta,
         lineas
@@ -318,11 +327,11 @@ export function PuntoDeVentaPrivada({
             nombre: producto.nombre,
           })),
       );
-      if (problema) return setMensaje(problema);
+      if (problema) return setErrorCobro(problema);
       seleccionadas.push(receta);
     }
     if (new Set(seleccionadas.map(({ pacienteRut }) => pacienteRut)).size > 1)
-      return setMensaje(
+      return setErrorCobro(
         "Las recetas del pedido deben corresponder al mismo paciente.",
       );
     setRecetaIdsEnviadas(seleccionadas.map(({ id }) => id));
@@ -333,45 +342,73 @@ export function PuntoDeVentaPrivada({
     );
   }
   return (
-    <section className={`pos-shell ${styles.workspace}`}>
+    <section
+      className={`pos-shell ${styles.workspace} ${styles.compact}`}
+      data-pos-workspace
+    >
       <header className="pos-header">
-        <div>
-          <div className={styles.heading}>
-            <div className={styles.brandIcon}>
-              <Barcode size={28} aria-hidden="true" />
-            </div>
-            <div>
-              <small className={styles.eyebrow}>PUNTO DE VENTA</small>
-              <h1>POS</h1>
-            </div>
+        <div className={styles.heading}>
+          <div className={styles.brandIcon}>
+            <Barcode size={22} aria-hidden="true" />
           </div>
-          <span>Escanea, prepara el pedido y registra el cobro.</span>
-          {(puedeVerHistorial || puedeVerStock || puedeVerCaja) && (
-            <nav className="pos-accesos" aria-label="Accesos del POS">
-              {puedeVerHistorial && (
-                <Link href="/privada/historial-y-reportes#operaciones-recientes">
-                  <History size={18} aria-hidden="true" /> Historial de ventas
-                </Link>
-              )}
-              {puedeVerStock && (
-                <Link href="/privada/stocks-y-lotes">
-                  <Package size={18} aria-hidden="true" /> Stocks y Lotes
-                </Link>
-              )}
-              {puedeVerCaja && (
-                <Link href="/privada/caja-del-dia">
-                  <Wallet size={18} aria-hidden="true" /> Caja del Día
-                </Link>
-              )}
-            </nav>
-          )}
+          <h1>POS</h1>
         </div>
-        <button
-          disabled={!branch || cargando || bloqueado}
-          onClick={() => void cargar()}
-        >
-          <RefreshCw size={16} aria-hidden="true" /> Actualizar catálogo
-        </button>
+        {(puedeVerHistorial || puedeVerStock || puedeVerCaja) && (
+          <nav className="pos-accesos" aria-label="Accesos del POS">
+            {puedeVerHistorial && (
+              <Link href="/privada/historial-y-reportes#operaciones-recientes">
+                <History size={18} aria-hidden="true" /> Historial
+              </Link>
+            )}
+            {puedeVerStock && (
+              <Link href="/privada/stocks-y-lotes">
+                <Package size={18} aria-hidden="true" /> Stocks y Lotes
+              </Link>
+            )}
+            {puedeVerCaja && (
+              <Link href="/privada/caja-del-dia">
+                <Wallet size={18} aria-hidden="true" /> Caja del Día
+              </Link>
+            )}
+          </nav>
+        )}
+        <div className={styles.toolbar}>
+          <label>
+            Sucursal que entrega
+            <select
+              value={branch}
+              disabled={
+                bloqueado ||
+                cargando ||
+                cargandoSucursales ||
+                !puedeElegirSucursal
+              }
+              onChange={(e) => {
+                const id = Number(e.target.value);
+                setCargando(id > 0);
+                setPagoVerificado(false);
+                setBranch(id);
+                setProductos([]);
+                setItems([]);
+                setMensaje("");
+              }}
+            >
+              <option value={0}>Selecciona una sucursal</option>
+              {branches.map((b) => (
+                <option value={b.id} key={b.id}>
+                  {b.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            disabled={!branch || cargando || bloqueado}
+            onClick={() => void cargar()}
+          >
+            <RefreshCw size={16} aria-hidden="true" /> Actualizar catálogo
+          </button>
+        </div>
       </header>
 
       {mensaje && (
@@ -417,44 +454,16 @@ export function PuntoDeVentaPrivada({
           </div>
         </div>
       )}
-      <label>
-        Sucursal que entrega
-        <select
-          value={branch}
-          disabled={
-            bloqueado || cargando || cargandoSucursales || !puedeElegirSucursal
-          }
-          onChange={(e) => {
-            const id = Number(e.target.value);
-            setCargando(id > 0);
-            setPagoVerificado(false);
-            setBranch(id);
-            setProductos([]);
-            setItems([]);
-            setMensaje("");
-          }}
-        >
-          <option value={0}>Selecciona una sucursal</option>
-          {branches.map((b) => (
-            <option value={b.id} key={b.id}>
-              {b.nombre}
-            </option>
-          ))}
-        </select>
-      </label>
       {!cargandoSucursales && !branches.length && (
-        <p>
+        <p className={styles.branchNotice}>
           Configura las sucursales y concilia el inventario en Stock y lotes
           antes de operar.
         </p>
       )}
-      <div className="pos-grid">
-        <section className="pos-panel">
+      <div className={styles.sellingGrid}>
+        <section className={`pos-panel ${styles.catalog}`}>
           <div className="pos-title">
-            <div>
-              <small>01 · CATÁLOGO</small>
-              <h2>Medicamentos</h2>
-            </div>
+            <h2 id="pos-catalog-title">Medicamentos</h2>
             <span>{productos.length} productos</span>
           </div>
           <div className="pos-filters">
@@ -487,7 +496,12 @@ export function PuntoDeVentaPrivada({
               />
             </label>
           </div>
-          <div className="pos-list">
+          <div
+            className={`pos-list ${styles.catalogList}`}
+            role="region"
+            aria-labelledby="pos-catalog-title"
+            tabIndex={0}
+          >
             {cargando || cargandoSucursales ? (
               <div role="status" aria-label="Cargando catálogo">
                 <LoadingLines />
@@ -543,333 +557,424 @@ export function PuntoDeVentaPrivada({
             )}
           </div>
         </section>
-        <aside className="pos-panel pos-checkout">
+        <aside
+          className={`pos-panel ${styles.checkout}`}
+          aria-labelledby="pos-checkout-title"
+        >
           <div className="pos-title">
-            <div>
-              <small>02 · TU PEDIDO</small>
-              <h2>Venta actual</h2>
-            </div>
-            <span>{items.reduce((n, i) => n + i.cantidad, 0)} unidades</span>
-          </div>
-          {!!items.length && (
-            <button
-              className="pos-limpiar"
-              type="button"
-              disabled={bloqueado}
-              onClick={() => {
-                if (!window.confirm("¿Vaciar la venta actual?")) return;
-                setItems([]);
-                setDescuento("");
-                setRecibido("");
-                setPagoVerificado(false);
-                setTipoDocumento("BOLETA");
-                setFacturacion(facturacionVacia);
-                setRecetasPorSucursal({});
-                setConvenio(null);
-                setMensaje("");
-              }}
-            >
-              Vaciar venta
-            </button>
-          )}
-          <div className="pos-cart">
-            {items
-              .filter(
-                (item) =>
-                  !productos.some((producto) => producto.id === item.id),
-              )
-              .map(({ id }) => (
-                <div key={id} className="pos-line">
-                  <span>Producto #{id} fuera del catálogo</span>
-                  <button
-                    type="button"
-                    disabled={bloqueado}
-                    onClick={() => cambiar(id, 0)}
-                  >
-                    Quitar
-                  </button>
-                </div>
-              ))}
-            {lineas.length ? (
-              lineas.map((x) => (
-                <div className="pos-line" key={x.id}>
-                  <div>
-                    <b>{x.producto.nombre}</b>
-                    <small>{pesos(x.producto.precio ?? 0)} c/u</small>
-                  </div>
-                  <div className="pos-qty">
-                    <button
-                      disabled={bloqueado}
-                      aria-label={`Quitar una unidad de ${x.producto.nombre}`}
-                      onClick={() => cambiar(x.id, x.cantidad - 1)}
-                    >
-                      −
-                    </button>
-                    {x.cantidad}
-                    <button
-                      disabled={bloqueado || x.cantidad >= x.producto.stock}
-                      aria-label={`Agregar una unidad de ${x.producto.nombre}`}
-                      onClick={() => cambiar(x.id, x.cantidad + 1)}
-                    >
-                      +
-                    </button>
-                  </div>
-                  <strong>
-                    {pesos((x.producto.precio ?? 0) * x.cantidad)}
-                  </strong>
-                </div>
-              ))
-            ) : (
-              <p className="pos-empty">
-                <ShoppingBag size={30} strokeWidth={1.5} aria-hidden="true" />
-                <strong>Tu próxima venta empieza aquí</strong>
-                Escanea un código o agrega un medicamento al carrito.
-              </p>
-            )}
-          </div>
-          {tiposNecesarios.map((tipo) => (
-            <SelectorReceta
-              key={`${branch}-${tipo}`}
-              tipo={tipo}
-              sucursalId={branch}
-              productos={productos}
-              puedeRevisar={permissions.includes("recetas_validar")}
-              seleccionada={recetasSeleccionadas?.[tipo]}
-              onChange={(receta) =>
-                setRecetasPorSucursal((prev) => ({
-                  ...prev,
-                  [branch]: { ...prev[branch], [tipo]: receta },
-                }))
-              }
-              disabled={bloqueado}
-            />
-          ))}
-          <ConvenioCliente
-            aplicado={convenio}
-            descuento={importeDescuento}
-            disabled={bloqueado}
-            onChange={(c) => {
-              setConvenio(c);
-              setDescuento("");
-              setPagoVerificado(false);
-            }}
-          />
-          <fieldset className="pos-controles" disabled={bloqueado}>
-            <legend>Descuento, documento y pago</legend>
-            <div className="pos-pay">
-              <label>
-                Tipo de operación
-                <select
-                  value={operation}
-                  onChange={(event) =>
-                    setOperation(
-                      event.target.value === "DISPENSACION"
-                        ? "DISPENSACION"
-                        : "VENTA",
-                    )
-                  }
-                >
-                  <option value="VENTA">Venta</option>
-                  <option value="DISPENSACION">Dispensación</option>
-                </select>
-              </label>
-              <label>
-                Descuento (CLP)
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  max={subtotal}
-                  value={convenio ? importeDescuento : descuento}
-                  disabled={convenio !== null}
-                  title={
-                    convenio ? "Descuento fijado por el convenio" : undefined
-                  }
-                  onChange={(e) => {
-                    setDescuento(e.target.value);
+            <h2 id="pos-checkout-title">Venta actual</h2>
+            <div className={styles.cartActions}>
+              <span>{items.reduce((n, i) => n + i.cantidad, 0)} unidades</span>
+              {!!items.length && (
+                <button
+                  className="pos-limpiar"
+                  type="button"
+                  aria-label="Vaciar venta"
+                  disabled={bloqueado}
+                  onClick={() => {
+                    if (!window.confirm("¿Vaciar la venta actual?")) return;
+                    setItems([]);
+                    setDescuento("");
+                    setRecibido("");
                     setPagoVerificado(false);
-                  }}
-                  placeholder="0"
-                  aria-invalid={!descuentoValido}
-                />
-              </label>
-              <label>
-                Documento
-                <select
-                  value={tipoDocumento}
-                  onChange={(e) =>
-                    setTipoDocumento(e.target.value as TipoDocumento)
-                  }
-                >
-                  <option value="BOLETA">Boleta</option>
-                  <option value="FACTURA">Factura</option>
-                </select>
-              </label>
-            </div>
-            {!descuentoValido && (
-              <p role="alert">
-                Ingresa un descuento válido que no supere el subtotal.
-              </p>
-            )}
-            {tipoDocumento === "FACTURA" && (
-              <fieldset className="pos-controles">
-                <legend>Datos de facturación</legend>
-                <div className="pos-pay">
-                  {camposFacturacion.map(({ nombre, etiqueta, maximo }) => (
-                    <label key={nombre}>
-                      {etiqueta}
-                      {nombre === "email" ? " (opcional)" : ""}
-                      <input
-                        type={nombre === "email" ? "email" : "text"}
-                        maxLength={maximo}
-                        value={facturacion[nombre]}
-                        onChange={(e) =>
-                          setFacturacion({
-                            ...facturacion,
-                            [nombre]: e.target.value,
-                          })
-                        }
-                      />
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            )}
-            <p className="pos-footnote">
-              La emisión electrónica ante el SII está pendiente. Puedes imprimir
-              una vista previa al confirmar.
-            </p>
-            <div className="pos-pay">
-              <label>
-                Medio de pago
-                <select
-                  value={pago}
-                  onChange={(e) => {
-                    setPago(e.target.value as MedioPago);
-                    setPagoVerificado(false);
+                    setTipoDocumento("BOLETA");
+                    setFacturacion(facturacionVacia);
+                    setRecetasPorSucursal({});
+                    setConvenio(null);
+                    setMensaje("");
                   }}
                 >
-                  {Object.entries(mediosPago).map(([valor, nombre]) => (
-                    <option key={valor} value={valor}>
-                      {nombre}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {pago === "EFECTIVO" && (
-                <label>
-                  Efectivo recibido
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={recibido}
-                    onChange={(e) => setRecibido(e.target.value)}
-                    placeholder="0"
-                  />
-                </label>
+                  Vaciar
+                </button>
               )}
             </div>
-            {pago !== "EFECTIVO" && (
-              <label className="pos-validar-pago">
-                <input
-                  type="checkbox"
-                  checked={pagoVerificado}
-                  onChange={(e) => setPagoVerificado(e.target.checked)}
-                />
-                Confirmo que recibí el pago en el terminal o en la cuenta
-                bancaria.
-              </label>
-            )}
-          </fieldset>
-          <div className="pos-importes">
-            <div>
-              <span>Subtotal con IVA</span>
-              <strong>{pesos(subtotal)}</strong>
-            </div>
-            <div>
-              <span>Descuento</span>
-              <strong>−{pesos(descuentoValido ? importeDescuento : 0)}</strong>
-            </div>
-            <div>
-              <span>Neto</span>
-              <strong>{pesos(neto)}</strong>
-            </div>
-            <div>
-              <span>IVA ({tasaIva} %)</span>
-              <strong>{pesos(iva)}</strong>
-            </div>
           </div>
-          <div className="pos-total">
-            <span>Total a pagar</span>
-            <strong>{pesos(total)}</strong>
-          </div>
-          {pago === "EFECTIVO" && (
-            <div className="pos-change">
-              Vuelto: {pesos(Math.max(0, Number(recibido || 0) - total))}
-            </div>
-          )}
-          <button
-            className="pos-charge"
-            disabled={
-              bloqueado ||
-              cargando ||
-              !branch ||
-              !lineas.length ||
-              lineas.length !== items.length ||
-              !descuentoValido
-            }
-            onClick={cobrar}
+          <div
+            className={styles.checkoutContent}
+            role="region"
+            aria-label="Productos de la venta"
+            tabIndex={0}
           >
-            Preparar lotes · {pesos(total)}
-          </button>
-          <p className="pos-footnote">
-            Se descuentan primero los lotes vigentes más próximos a vencer.
-          </p>
+            <div className="pos-cart">
+              {items
+                .filter(
+                  (item) =>
+                    !productos.some((producto) => producto.id === item.id),
+                )
+                .map(({ id }) => (
+                  <div key={id} className="pos-line">
+                    <span>Producto #{id} fuera del catálogo</span>
+                    <button
+                      type="button"
+                      disabled={bloqueado}
+                      onClick={() => cambiar(id, 0)}
+                    >
+                      Quitar
+                    </button>
+                  </div>
+                ))}
+              {lineas.length ? (
+                lineas.map((x) => (
+                  <div className="pos-line" key={x.id}>
+                    <div>
+                      <b>{x.producto.nombre}</b>
+                      <small>{pesos(x.producto.precio ?? 0)} c/u</small>
+                    </div>
+                    <div className="pos-qty">
+                      <button
+                        disabled={bloqueado}
+                        aria-label={`Quitar una unidad de ${x.producto.nombre}`}
+                        onClick={() => cambiar(x.id, x.cantidad - 1)}
+                      >
+                        −
+                      </button>
+                      {x.cantidad}
+                      <button
+                        disabled={bloqueado || x.cantidad >= x.producto.stock}
+                        aria-label={`Agregar una unidad de ${x.producto.nombre}`}
+                        onClick={() => cambiar(x.id, x.cantidad + 1)}
+                      >
+                        +
+                      </button>
+                    </div>
+                    <strong>
+                      {pesos((x.producto.precio ?? 0) * x.cantidad)}
+                    </strong>
+                  </div>
+                ))
+              ) : (
+                <p className="pos-empty">
+                  <ShoppingBag size={30} strokeWidth={1.5} aria-hidden="true" />
+                  Escanea un código o agrega un medicamento al carrito.
+                </p>
+              )}
+            </div>
+          </div>
+          <div className={styles.checkoutFooter}>
+            <div className={styles.chargeRow}>
+              <div className="pos-total">
+                <span>Total a pagar</span>
+                <strong>{pesos(total)}</strong>
+              </div>
+              <Modal
+                open={cobroAbierto}
+                closeDisabled={impedirCerrarCobro}
+                onOpenChange={(open) => {
+                  if (impedirCerrarCobro) return;
+                  setCobroAbierto(open);
+                  setErrorCobro("");
+                  if (!open) setPreparing(null);
+                }}
+                title={preparing ? "Confirmar entrega física" : "Cobrar venta"}
+                description={
+                  preparing
+                    ? "Verifica el número de lote y la cantidad de cada envase antes de confirmar."
+                    : "Revisa los datos de la venta y registra el medio de pago."
+                }
+                className={
+                  preparing ? styles.saleModal : styles.saleDetailsModal
+                }
+                trigger={
+                  <button
+                    type="button"
+                    className="pos-charge"
+                    disabled={
+                      bloqueado ||
+                      cargando ||
+                      !branch ||
+                      !lineas.length ||
+                      lineas.length !== items.length
+                    }
+                  >
+                    Cobrar
+                  </button>
+                }
+              >
+                {preparing ? (
+                  <div className={styles.lotStep}>
+                    <Button
+                      variant="outline"
+                      autoFocus
+                      disabled={cobrando || reintentar}
+                      onClick={() => setPreparing(null)}
+                    >
+                      Volver al cobro
+                    </Button>
+                    <FefoConfirmation
+                      sucursalId={branch}
+                      items={lineas.map(({ id, cantidad }) => ({
+                        medicamentoId: id,
+                        cantidad,
+                      }))}
+                      metodoPago={pago}
+                      recibido={
+                        pago === "EFECTIVO" ? Number(recibido) : undefined
+                      }
+                      tipoOperacion={operation}
+                      documento={preparing}
+                      recetaIds={recetaIdsEnviadas}
+                      clienteRut={convenio?.rut}
+                      descuento={importeDescuento}
+                      totalEsperado={total}
+                      onBusy={setCobrando}
+                      onRetry={setReintentar}
+                      onSuccess={(venta, cobro) => {
+                        setPreparing(null);
+                        setCobroAbierto(false);
+                        setUltimaVenta({ ...venta, cobro });
+                        setItems([]);
+                        setRecibido("");
+                        setDescuento("");
+                        setTipoDocumento("BOLETA");
+                        setFacturacion(facturacionVacia);
+                        setRecetasPorSucursal({});
+                        setRecetaIdsEnviadas([]);
+                        setConvenio(null);
+                        void cargar();
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <div className={`private-module ${styles.saleDetails}`}>
+                    <div className={styles.saleForm}>
+                      {tiposNecesarios.map((tipo) => (
+                        <SelectorReceta
+                          key={`${branch}-${tipo}`}
+                          tipo={tipo}
+                          sucursalId={branch}
+                          productos={productos}
+                          puedeRevisar={permissions.includes("recetas_validar")}
+                          seleccionada={recetasSeleccionadas?.[tipo]}
+                          onPendingChange={(pending) =>
+                            setConsultasPendientes((actual) => ({
+                              ...actual,
+                              [tipo]: pending,
+                            }))
+                          }
+                          onChange={(receta) =>
+                            setRecetasPorSucursal((prev) => ({
+                              ...prev,
+                              [branch]: { ...prev[branch], [tipo]: receta },
+                            }))
+                          }
+                          disabled={bloqueado}
+                        />
+                      ))}
+                      <ConvenioCliente
+                        aplicado={convenio}
+                        descuento={importeDescuento}
+                        disabled={bloqueado}
+                        onPendingChange={(pending) =>
+                          setConsultasPendientes((actual) => ({
+                            ...actual,
+                            convenio: pending,
+                          }))
+                        }
+                        onChange={(c) => {
+                          setConvenio(c);
+                          setDescuento("");
+                          setPagoVerificado(false);
+                        }}
+                      />
+                      <fieldset className="pos-controles" disabled={bloqueado}>
+                        <legend>Descuento y documento</legend>
+                        <div className="pos-pay">
+                          <label>
+                            Tipo de operación
+                            <select
+                              value={operation}
+                              onChange={(event) =>
+                                setOperation(
+                                  event.target.value === "DISPENSACION"
+                                    ? "DISPENSACION"
+                                    : "VENTA",
+                                )
+                              }
+                            >
+                              <option value="VENTA">Venta</option>
+                              <option value="DISPENSACION">Dispensación</option>
+                            </select>
+                          </label>
+                          <label>
+                            Descuento (CLP)
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              max={subtotal}
+                              value={convenio ? importeDescuento : descuento}
+                              disabled={convenio !== null}
+                              title={
+                                convenio
+                                  ? "Descuento fijado por el convenio"
+                                  : undefined
+                              }
+                              onChange={(e) => {
+                                setDescuento(e.target.value);
+                                setPagoVerificado(false);
+                              }}
+                              placeholder="0"
+                              aria-invalid={!descuentoValido}
+                            />
+                          </label>
+                          <label>
+                            Documento
+                            <select
+                              value={tipoDocumento}
+                              onChange={(e) =>
+                                setTipoDocumento(
+                                  e.target.value as TipoDocumento,
+                                )
+                              }
+                            >
+                              <option value="BOLETA">Boleta</option>
+                              <option value="FACTURA">Factura</option>
+                            </select>
+                          </label>
+                        </div>
+                        {!descuentoValido && (
+                          <p role="alert">
+                            Ingresa un descuento válido que no supere el
+                            subtotal.
+                          </p>
+                        )}
+                        {tipoDocumento === "FACTURA" && (
+                          <fieldset className="pos-controles">
+                            <legend>Datos de facturación</legend>
+                            <div className="pos-pay">
+                              {camposFacturacion.map(
+                                ({ nombre, etiqueta, maximo }) => (
+                                  <label key={nombre}>
+                                    {etiqueta}
+                                    {nombre === "email" ? " (opcional)" : ""}
+                                    <input
+                                      type={
+                                        nombre === "email" ? "email" : "text"
+                                      }
+                                      maxLength={maximo}
+                                      value={facturacion[nombre]}
+                                      onChange={(e) =>
+                                        setFacturacion({
+                                          ...facturacion,
+                                          [nombre]: e.target.value,
+                                        })
+                                      }
+                                    />
+                                  </label>
+                                ),
+                              )}
+                            </div>
+                          </fieldset>
+                        )}
+                        <p className="pos-footnote">
+                          La emisión electrónica ante el SII está pendiente.
+                          Puedes imprimir una vista previa al confirmar.
+                        </p>
+                      </fieldset>
+                      <fieldset className="pos-controles" disabled={bloqueado}>
+                        <legend>Pago</legend>
+                        <div className="pos-pay">
+                          <label>
+                            Medio de pago
+                            <select
+                              value={pago}
+                              onChange={(e) => {
+                                setPago(e.target.value as MedioPago);
+                                setPagoVerificado(false);
+                              }}
+                            >
+                              {Object.entries(mediosPago).map(
+                                ([valor, nombre]) => (
+                                  <option key={valor} value={valor}>
+                                    {nombre}
+                                  </option>
+                                ),
+                              )}
+                            </select>
+                          </label>
+                          {pago === "EFECTIVO" && (
+                            <label>
+                              Efectivo recibido
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={recibido}
+                                onChange={(e) => setRecibido(e.target.value)}
+                                placeholder="0"
+                              />
+                            </label>
+                          )}
+                        </div>
+                        {pago !== "EFECTIVO" && (
+                          <label className="pos-validar-pago">
+                            <input
+                              type="checkbox"
+                              checked={pagoVerificado}
+                              onChange={(e) =>
+                                setPagoVerificado(e.target.checked)
+                              }
+                            />
+                            Confirmo que recibí el pago.
+                          </label>
+                        )}
+                      </fieldset>
+                      <div className="pos-importes">
+                        <div>
+                          <span>Subtotal con IVA</span>
+                          <strong>{pesos(subtotal)}</strong>
+                        </div>
+                        <div>
+                          <span>Descuento</span>
+                          <strong>
+                            −{pesos(descuentoValido ? importeDescuento : 0)}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Neto</span>
+                          <strong>{pesos(neto)}</strong>
+                        </div>
+                        <div>
+                          <span>IVA ({tasaIva} %)</span>
+                          <strong>{pesos(iva)}</strong>
+                        </div>
+                      </div>
+                      <ClientesPendientes />
+                    </div>
+                    <div className={styles.saleFooter}>
+                      {errorCobro && (
+                        <p className={styles.saleError} role="alert">
+                          {errorCobro}
+                        </p>
+                      )}
+                      <div className={styles.chargeRow}>
+                        <div className="pos-total">
+                          <span>Total a pagar</span>
+                          <strong>{pesos(total)}</strong>
+                        </div>
+                        <button
+                          type="button"
+                          className="pos-charge"
+                          disabled={consultando || cargando || !descuentoValido}
+                          onClick={cobrar}
+                        >
+                          Preparar lotes
+                        </button>
+                      </div>
+                      {pago === "EFECTIVO" && (
+                        <div className="pos-change">
+                          Vuelto:{" "}
+                          {pesos(Math.max(0, Number(recibido || 0) - total))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </Modal>
+            </div>
+          </div>
         </aside>
       </div>
-      <ClientesPendientes />
-      <Modal
-        open={preparing !== null}
-        onOpenChange={(open) => {
-          if (!open && !cobrando && !reintentar) setPreparing(null);
-        }}
-        title="Confirmar entrega física"
-        description="Verifica el número de lote y la cantidad de cada envase antes de confirmar."
-      >
-        {preparing && (
-          <FefoConfirmation
-            sucursalId={branch}
-            items={lineas.map(({ id, cantidad }) => ({
-              medicamentoId: id,
-              cantidad,
-            }))}
-            metodoPago={pago}
-            recibido={pago === "EFECTIVO" ? Number(recibido) : undefined}
-            tipoOperacion={operation}
-            documento={preparing}
-            recetaIds={recetaIdsEnviadas}
-            clienteRut={convenio?.rut}
-            descuento={importeDescuento}
-            totalEsperado={total}
-            onBusy={setCobrando}
-            onRetry={setReintentar}
-            onSuccess={(venta, cobro) => {
-              setPreparing(null);
-              setUltimaVenta({ ...venta, cobro });
-              setItems([]);
-              setRecibido("");
-              setDescuento("");
-              setTipoDocumento("BOLETA");
-              setFacturacion(facturacionVacia);
-              setRecetasPorSucursal({});
-              setRecetaIdsEnviadas([]);
-              setConvenio(null);
-              void cargar();
-            }}
-          />
-        )}
-      </Modal>
     </section>
   );
 }
