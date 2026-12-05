@@ -292,6 +292,17 @@
   grid-column: span 2;
 }
 
+.lineaComentarios {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.lineaComentarios textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+}
+
 @media (max-width: 520px) {
   .lineaCampos {
     grid-template-columns: 1fr 1fr;

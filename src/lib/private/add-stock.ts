@@ -22,6 +22,10 @@ export async function addStock(
       });
       if (!product?.activo)
         throw new Error("El producto no existe o está inactivo.");
+      if (typeof product.frioMinimo === "number")
+        throw new Error(
+          "Registra las entradas refrigeradas desde Remesas para documentar la temperatura.",
+        );
       let location = input.ubicacionId
         ? await tx.ubicacionInventario.findUnique({
             where: { id: input.ubicacionId },

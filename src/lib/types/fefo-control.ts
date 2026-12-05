@@ -24,6 +24,8 @@ export type ControlStock = {
       nombre: string;
       concentracion: string | null;
       formaFarmaceutica: string | null;
+      frioMinimo: number | null;
+      frioMaximo: number | null;
     };
   };
   ubicacion: {

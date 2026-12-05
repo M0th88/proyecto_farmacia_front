@@ -69,11 +69,21 @@
 }
 
 .filtros,
+.filtroPeriodo,
 .acciones {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
   align-items: center;
+}
+
+.filtroPeriodo {
+  align-items: end;
+}
+
+.filtroPeriodo label {
+  display: grid;
+  gap: 4px;
 }
 
 .filtros a {

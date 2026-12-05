@@ -46,6 +46,8 @@ export async function GET(request: Request) {
             concentracion: true,
             formaFarmaceutica: true,
             codigoBarra: true,
+            frioMinimo: true,
+            frioMaximo: true,
             lotes: {
               where:
                 sucursalId === undefined

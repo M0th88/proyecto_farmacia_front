@@ -303,9 +303,10 @@ try {
   );
   await api("ventas", { ...body, documento: undefined }, "POST", 409);
   const amounts = await first(
-    'SELECT "tipoDocumento", subtotal, descuento, neto, iva, total FROM "Venta" WHERE id=$1',
+    'SELECT "tipoOperacion", "tipoDocumento", subtotal, descuento, neto, iva, total FROM "Venta" WHERE id=$1',
     [sold.id],
   );
+  assert.equal(amounts.tipoOperacion, "VENTA");
   assert.equal(amounts.tipoDocumento, "BOLETA");
   assert.equal(Number(amounts.subtotal), plan.total);
   assert.equal(Number(amounts.descuento), body.descuento);
@@ -525,6 +526,10 @@ try {
       !html.includes('"environmentName":"Server","error"'),
       `Page ${path} has a server render error`,
     );
+    if (path === "punto-de-venta") {
+      assert.match(html, /Descuento, documento y pago/);
+      assert.doesNotMatch(html, /Tipo de operación/);
+    }
   }
   await db.query(
     'UPDATE "Medicamento" SET "condicionVenta"=\'RECETA_SIMPLE\' WHERE id=$1',

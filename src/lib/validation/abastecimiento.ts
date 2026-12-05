@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { lecturaFrioSchema } from "@/lib/types/cadena-de-frio";
 import { rutError } from "@/lib/validation/user-fields";
 
 /** Reglas compartidas (cliente y servidor) de abastecimiento y caja. */
@@ -104,12 +105,15 @@ const motivoRechazo = z.enum(
 );
 
 export const recepcionSchema = z.object({
+  claveOperacion: z.uuid().optional(),
+  guia: z.string().trim().max(120).optional(),
   ubicacionId: id("Selecciona la ubicación de destino."),
   lineas: z
     .array(
       z
         .object({
           itemId: id(),
+          lecturaFrio: lecturaFrioSchema.optional(),
           aceptada: entero,
           numeroLote: opcional(60),
           vencimiento: z.union([z.iso.date(), z.literal("")]).default(""),

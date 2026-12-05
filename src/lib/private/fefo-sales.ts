@@ -4,7 +4,10 @@ import { Prisma } from "@/generated/privada/client";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { allocateFefo, aptStock, canOperate, sameAllocation } from "@/lib/fefo";
 import { branchScope, requireBranch } from "@/lib/private/branch-access";
-import { registrarSalidasControladas } from "@/lib/private/controlados";
+import {
+  registrarMovimientoStock,
+  verificarClasificacion,
+} from "@/lib/private/controlados";
 import { convenioDeCliente } from "@/lib/private/convenios";
 import { consumirRecetas, presentacionReceta } from "@/lib/private/recetas";
 import { stockDate } from "@/lib/private/stock-dates";
@@ -56,6 +59,7 @@ async function plan(
       throw new Error(
         `Producto #${item.medicamentoId} inactivo o sin precio válido.`,
       );
+    verificarClasificacion(product);
     const tipoReceta = recetaExigida(product.condicionVenta);
     if (product.condicionVenta !== "VENTA_DIRECTA" && !tipoReceta)
       throw new Error(
@@ -337,8 +341,9 @@ export async function confirmSale(
         },
       });
       for (const detail of details)
-        await tx.movimientoStock.create({
-          data: {
+        await registrarMovimientoStock(
+          tx,
+          {
             tipo: "SALIDA",
             cantidad: detail.cantidad,
             loteId: detail.loteId,
@@ -348,20 +353,13 @@ export async function confirmSale(
             origen: input.tipoOperacion,
             motivo: `Salida FEFO${exception ? ` · Excepción: ${input.motivoExcepcion}` : ""} · ${stockDate(new Date())}`,
           },
-        });
+          { recetaId: detail.recetaId },
+        );
       if (input.recetaIds.length)
         await tx.receta.updateMany({
           where: { id: { in: input.recetaIds }, ventaId: null },
           data: { ventaId: sale.id },
         });
-      await registrarSalidasControladas(
-        tx,
-        {
-          id: sale.id,
-          usuarioId: user.id,
-        },
-        details,
-      );
       return sale;
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },

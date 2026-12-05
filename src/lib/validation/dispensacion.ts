@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { lecturaFrioSchema } from "@/lib/types/cadena-de-frio";
 import { rutError } from "@/lib/validation/user-fields";
 
 /**
@@ -164,6 +165,7 @@ export const remesaSchema = z.object({
           .positive("La cantidad debe ser mayor que 0.")
           .max(1_000_000),
         ubicacionId: z.number().int().positive("Selecciona la ubicación."),
+        lecturaFrio: lecturaFrioSchema.optional(),
       }),
     )
     .min(1, "Agrega al menos un lote.")

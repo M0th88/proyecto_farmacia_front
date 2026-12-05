@@ -3,12 +3,21 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId } from "react";
+import { useId, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
 import styles from "@/components/admin-table.module.css";
+import {
+  CamposTemperatura,
+  prepararTemperatura,
+  temperaturaVacia,
+} from "@/components/campos-temperatura";
 import { Button } from "@/components/ui/button";
+import {
+  lecturaFrioSchema,
+  rangoDelProducto,
+} from "@/lib/types/cadena-de-frio";
 import { receiptSchema } from "@/lib/types/fefo";
 import type { StockOptions } from "@/lib/types/stock-y-lotes";
 import { productsQueryKey } from "../../productos-y-empaques/actions";
@@ -29,6 +38,8 @@ export function ReceiptForm({
   initialProductId?: number;
 }) {
   const id = useId();
+  const [temperatura, setTemperatura] = useState(temperaturaVacia);
+  const intento = useRef<{ datos: string; clave: string } | null>(null);
   const client = useQueryClient();
   const router = useRouter();
   const form = useForm<
@@ -55,13 +66,28 @@ export function ReceiptForm({
     control: form.control,
     name: "precisionVencimiento",
   });
+  const medicamentoId = useWatch({
+    control: form.control,
+    name: "medicamentoId",
+  });
+  const producto = options.productos.find((p) => p.id === medicamentoId);
+  const rango =
+    producto &&
+    rangoDelProducto({
+      frioMinimo: producto.frioMinimo ?? null,
+      frioMaximo: producto.frioMaximo ?? null,
+    });
   const mutation = useMutation({
     mutationFn: async (body: z.output<typeof receiptSchema>) => {
+      const datos = JSON.stringify(body);
+      if (intento.current?.datos !== datos)
+        intento.current = { datos, clave: crypto.randomUUID() };
       const response = await fetch("/api/privada/fefo", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...body,
+          claveOperacion: intento.current.clave,
           rotuloVencimiento:
             body.precisionVencimiento === "DIA"
               ? body.rotuloVencimiento.split("-").reverse().join("/")
@@ -70,7 +96,7 @@ export function ReceiptForm({
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
-      return result as { pendiente: boolean };
+      return result as { pendiente: boolean; cuarentenaFrio?: boolean };
     },
     onMutate: () => onSavingChange(true),
     onSuccess: async (result) => {
@@ -85,7 +111,9 @@ export function ReceiptForm({
       toast.success(
         result.pendiente
           ? "Recepción pendiente de revisión. No está disponible para venta."
-          : "Recepción verificada registrada.",
+          : result.cuarentenaFrio
+            ? "Recepción registrada. Las unidades están en cuarentena de cadena de frío."
+            : "Recepción verificada registrada.",
       );
       router.refresh();
       onSaved();
@@ -97,7 +125,20 @@ export function ReceiptForm({
     <form
       className={styles.form}
       noValidate
-      onSubmit={form.handleSubmit((value) => mutation.mutate(value))}
+      onSubmit={form.handleSubmit((value) => {
+        const temperaturaIngresada = rango
+          ? prepararTemperatura(temperatura)
+          : undefined;
+        const resultado = lecturaFrioSchema
+          .optional()
+          .safeParse(temperaturaIngresada);
+        if (!resultado.success)
+          return form.setError("root", {
+            message:
+              "Completa los valores y la fecha de la lectura, o deja la lectura vacía para revisión.",
+          });
+        mutation.mutate({ ...value, lecturaFrio: resultado.data });
+      })}
     >
       <p className={styles.note}>
         Sin lote o vencimiento verificables, las unidades quedan pendientes. Los
@@ -114,7 +155,10 @@ export function ReceiptForm({
                 id={`${id}-producto`}
                 products={options.productos}
                 value={field.value}
-                onChange={field.onChange}
+                onChange={(idProducto) => {
+                  setTemperatura(temperaturaVacia);
+                  field.onChange(idProducto);
+                }}
                 onBlur={field.onBlur}
                 inputRef={field.ref}
                 disabled={mutation.isPending}
@@ -229,7 +273,25 @@ export function ReceiptForm({
             {...form.register("cantidad", { valueAsNumber: true })}
           />
         </label>
+        <label className={styles.field}>
+          Guía de recepción (obligatoria para controlados)
+          <input maxLength={120} {...form.register("guia")} />
+        </label>
       </div>
+      {rango && (
+        <>
+          <p className={styles.note}>
+            Este fármaco requiere {rango.minima} a {rango.maxima} °C. Usa una
+            ubicación con equipo compatible. Las unidades sin lectura o fuera de
+            rango quedarán en cuarentena.
+          </p>
+          <CamposTemperatura
+            key={medicamentoId}
+            value={temperatura}
+            onChange={setTemperatura}
+          />
+        </>
+      )}
       <label className={styles.inline}>
         <input type="checkbox" {...form.register("verificado")} />
         Verifiqué físicamente el lote y el vencimiento del envase.

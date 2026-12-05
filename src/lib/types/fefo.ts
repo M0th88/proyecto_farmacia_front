@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { lecturaFrioSchema } from "@/lib/types/cadena-de-frio";
 import {
   documentoVentaSchema,
   montoPos,
@@ -80,6 +81,9 @@ export type FefoPlan = {
   }[];
 };
 export const receiptSchema = z.object({
+  lecturaFrio: lecturaFrioSchema.optional(),
+  claveOperacion: z.uuid().optional(),
+  guia: z.string().trim().max(120).optional(),
   medicamentoId: z.number().int().positive(),
   ubicacionId: z.number().int().positive(),
   cantidad: z.number().int().positive().max(2147483647),

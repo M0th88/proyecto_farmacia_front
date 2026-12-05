@@ -33,10 +33,6 @@ export function recetaExigida(condicionVenta: string): TipoReceta | null {
   return null;
 }
 
-/** Retenidas y cheque corresponden a medicamentos del libro de controlados. */
-export const esControlado = (condicionVenta: string) =>
-  condicionVenta === "RECETA_RETENIDA" || condicionVenta === "RECETA_CHEQUE";
-
 /** La receta más exigente que pide un carrito. */
 export function recetaRequerida(condiciones: string[]): TipoReceta | null {
   let requerida: TipoReceta | null = null;

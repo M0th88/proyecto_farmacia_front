@@ -41,7 +41,8 @@ const DESCRIPCION: Record<string, string> = {
   inventario_configurar: "Configurar sucursales, ubicaciones y alertas.",
   fefo_excepcion: "Vender un lote fuera del orden FEFO con motivo.",
   controlados: "Consultar el libro de estupefacientes y psicotrópicos.",
-  controlados_firmar: "Firmar el libro y registrar entradas o ajustes.",
+  controlados_firmar:
+    "Clasificar control legal, abrir el libro, registrar correcciones o bajas y firmar movimientos.",
 };
 
 const SENSIBLES = new Set([

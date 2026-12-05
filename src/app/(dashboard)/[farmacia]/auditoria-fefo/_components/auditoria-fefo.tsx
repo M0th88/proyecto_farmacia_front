@@ -6,12 +6,18 @@ import { toast } from "sonner";
 import styles from "@/components/admin-table.module.css";
 import { AyudaModulo } from "@/components/ayuda-modulo";
 import {
+  CamposTemperatura,
+  prepararTemperatura,
+  temperaturaVacia,
+} from "@/components/campos-temperatura";
+import {
   type Action,
   type Field,
   InventarioActionDialog,
 } from "@/components/inventario-action-dialog";
 import { Button } from "@/components/ui/button";
 import { stockDate, stockDaysRemaining } from "@/lib/private/stock-dates";
+import { rangoDelProducto } from "@/lib/types/cadena-de-frio";
 import { lotStates } from "@/lib/types/fefo";
 import type { ControlData, ControlStock } from "@/lib/types/fefo-control";
 import {
@@ -32,6 +38,8 @@ export function AuditoriaFefo() {
   const [view, setView] = useState("TODOS");
   const [trace, setTrace] = useState<number | null>(null);
   const [action, setAction] = useState<Action | null>(null);
+  const [temperaturaTraspaso, setTemperaturaTraspaso] =
+    useState(temperaturaVacia);
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ["fefo-control", trace],
@@ -54,8 +62,9 @@ export function AuditoriaFefo() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
+      return result as { cuarentenaFrio?: boolean };
     },
-    onSuccess: async () => {
+    onSuccess: async (result) => {
       await Promise.all(
         [
           ["fefo-control"],
@@ -65,7 +74,11 @@ export function AuditoriaFefo() {
         ].map((queryKey) => client.invalidateQueries({ queryKey })),
       );
       setAction(null);
-      toast.success("Operación registrada.");
+      toast.success(
+        result.cuarentenaFrio
+          ? "Revisión aprobada. Las unidades quedaron en cuarentena de cadena de frío."
+          : "Operación registrada.",
+      );
     },
     onError: (error) => toast.error(error.message),
   });
@@ -342,7 +355,8 @@ export function AuditoriaFefo() {
                       </Button>
                       <Button
                         variant="outline"
-                        onClick={() =>
+                        onClick={() => {
+                          setTemperaturaTraspaso(temperaturaVacia);
                           setAction({
                             title: "Traspaso físico",
                             body: {
@@ -369,8 +383,8 @@ export function AuditoriaFefo() {
                               },
                               reason,
                             ],
-                          })
-                        }
+                          });
+                        }}
                       >
                         Traspasar
                       </Button>
@@ -451,6 +465,7 @@ export function AuditoriaFefo() {
                           revisionId: review.id,
                           numeroLote: review.numeroLote ?? "",
                           rotulo: "",
+                          guia: "",
                           motivo: "",
                         },
                         fields: [
@@ -459,6 +474,11 @@ export function AuditoriaFefo() {
                             key: "rotulo",
                             label: "Vencimiento completo verificado",
                             type: "date",
+                          },
+                          {
+                            key: "guia",
+                            label: "Guía (si faltaba en la recepción)",
+                            optional: true,
                           },
                           reason,
                         ],
@@ -607,9 +627,25 @@ export function AuditoriaFefo() {
             const body = { ...values };
             if (typeof body.fechaRecepcion === "string" && body.fechaRecepcion)
               body.fechaRecepcion = localToIso(body.fechaRecepcion);
+            if (body.accion === "TRASPASAR")
+              body.lecturaFrio = prepararTemperatura(temperaturaTraspaso);
             mutation.mutate(body);
           }}
-        />
+        >
+          {action.body.accion === "TRASPASAR" &&
+            data.stocks.some(
+              (s) =>
+                s.id === action.body.stockId &&
+                rangoDelProducto(s.lote.medicamento),
+            ) && (
+              <CamposTemperatura
+                titulo="Temperatura del traspaso"
+                value={temperaturaTraspaso}
+                onChange={setTemperaturaTraspaso}
+                requerida
+              />
+            )}
+        </InventarioActionDialog>
       )}
     </section>
   );

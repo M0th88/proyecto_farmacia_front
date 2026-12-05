@@ -40,8 +40,7 @@ export async function GET(request: Request, { params }: Params) {
     );
 
   const url = new URL(request.url);
-  const sucursalId =
-    farmacia === "privada" && tipo !== "libro" ? branchScope(user) : undefined;
+  const sucursalId = farmacia === "privada" ? branchScope(user) : undefined;
   if (sucursalId === 0)
     return new BranchAccessError(branchAssignmentMessage).toResponse();
   const formato = url.searchParams.get("formato") ?? "xlsx";

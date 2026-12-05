@@ -18,9 +18,11 @@ function load(path) {
   const result = { exports: {} };
   new Function("require", "module", "exports", outputText)(
     (name) =>
-      name === "@/lib/validation/user-fields"
-        ? load("../src/lib/validation/user-fields.ts")
-        : require(name),
+      name === "@/lib/types/cadena-de-frio"
+        ? load("../src/lib/types/cadena-de-frio.ts")
+        : name === "@/lib/validation/user-fields"
+          ? load("../src/lib/validation/user-fields.ts")
+          : require(name),
     result,
     result.exports,
   );

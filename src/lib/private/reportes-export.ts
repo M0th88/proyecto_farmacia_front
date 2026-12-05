@@ -21,9 +21,18 @@ function texto(col: ColumnaReporte, valor: FilaReporte[string]) {
 }
 
 export async function reporteXlsx(reporte: Reporte) {
+  return reportesXlsx([reporte]);
+}
+
+export async function reportesXlsx(reportes: Reporte[]) {
   const libro = new ExcelJS.Workbook();
   libro.creator = "Sistema de Farmacias";
   libro.created = new Date();
+  for (const reporte of reportes) agregarHoja(libro, reporte);
+  return Buffer.from(await libro.xlsx.writeBuffer());
+}
+
+function agregarHoja(libro: ExcelJS.Workbook, reporte: Reporte) {
   const hoja = libro.addWorksheet(reporte.titulo.slice(0, 31), {
     views: [{ state: "frozen", ySplit: 4 }],
   });
@@ -78,8 +87,6 @@ export async function reporteXlsx(reporte: Reporte) {
     from: { row: 4, column: 1 },
     to: { row: 4, column: n },
   };
-
-  return Buffer.from(await libro.xlsx.writeBuffer());
 }
 
 export function reportePdf(reporte: Reporte) {

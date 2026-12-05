@@ -1,10 +1,11 @@
 import "server-only";
-import type { z } from "zod";
+import { z } from "zod";
 import { Prisma } from "@/generated/privada/client";
 import { prismaPrivada as db } from "@/lib/db/prisma-privada";
 import { requireBranch } from "@/lib/private/branch-access";
 import { exigirUbicacionActiva } from "@/lib/private/configuracion-almacen";
-import { receiveFefoTx } from "@/lib/private/fefo-inventory";
+import { registrarMovimientoStock } from "@/lib/private/controlados";
+import { ejecutarRecepcion, receiveFefoTx } from "@/lib/private/fefo-inventory";
 import {
   type alertaRetiroSchema,
   type cierreCajaSchema,
@@ -29,89 +30,104 @@ export async function recibirOrden(
   usuarioId: number,
   sucursalId: number | undefined,
 ) {
-  return db.$transaction(async (tx) => {
-    requireBranch(sucursalId);
-    await exigirUbicacionActiva(tx, input.ubicacionId);
-    if (sucursalId !== undefined) {
-      const ubicacion = await tx.ubicacionInventario.findUnique({
-        where: { id: input.ubicacionId },
-      });
-      requireBranch(sucursalId, ubicacion?.sucursalId ?? null);
-    }
-    const orden = await tx.ordenCompra.findUnique({
-      where: { id: ordenId },
-      include: { items: true },
-    });
-    if (!orden) throw new AbastecimientoError("La orden no existe.");
-    if (orden.estado !== "ENVIADA" && orden.estado !== "RECIBIDA_PARCIAL")
-      throw new AbastecimientoError(
-        "Solo se reciben órdenes enviadas o recibidas en parte.",
-      );
-    const fechaRecepcion = new Date().toISOString();
-    let pendientesRevision = 0;
-    for (const linea of input.lineas) {
-      const item = orden.items.find((i) => i.id === linea.itemId);
-      if (!item)
-        throw new AbastecimientoError("Hay una línea ajena a la orden.");
-      const pendiente = item.cantidad - item.recibida - item.rechazada;
-      if (linea.aceptada + linea.rechazada > pendiente)
-        throw new AbastecimientoError(
-          `Una línea supera lo pendiente de la orden (quedan ${pendiente} unidades).`,
-        );
-      if (linea.aceptada > 0) {
-        const r = await receiveFefoTx(
-          tx,
-          {
-            medicamentoId: item.medicamentoId,
-            ubicacionId: input.ubicacionId,
-            cantidad: linea.aceptada,
-            numeroLote: linea.numeroLote,
-            rotuloVencimiento: linea.vencimiento,
-            precisionVencimiento: "DIA",
-            fechaFabricacion: "",
-            fechaRecepcion,
-            verificado: true,
-            motivo: `Orden de compra #${orden.id}`,
-          },
-          usuarioId,
-          sucursalId,
-        );
-        if (r.pendiente) pendientesRevision++;
+  return ejecutarRecepcion(
+    input.claveOperacion,
+    { origen: "COMPRA", ordenId, usuarioId, sucursalId, input },
+    z.object({
+      completa: z.boolean(),
+      pendientesRevision: z.number(),
+      pendientesFrio: z.number().optional(),
+    }),
+    async (tx) => {
+      requireBranch(sucursalId);
+      await exigirUbicacionActiva(tx, input.ubicacionId);
+      if (sucursalId !== undefined) {
+        const ubicacion = await tx.ubicacionInventario.findUnique({
+          where: { id: input.ubicacionId },
+        });
+        requireBranch(sucursalId, ubicacion?.sucursalId ?? null);
       }
-      if (linea.rechazada > 0)
-        await tx.productoRechazado.create({
-          data: {
-            ordenId: orden.id,
-            proveedorId: orden.proveedorId,
-            medicamentoId: item.medicamentoId,
-            numeroLote: linea.numeroLote || null,
-            cantidad: linea.rechazada,
-            motivo: linea.motivoRechazo ?? "OTRO",
-            detalle: linea.detalle || null,
+      const orden = await tx.ordenCompra.findUnique({
+        where: { id: ordenId },
+        include: { items: true },
+      });
+      if (!orden) throw new AbastecimientoError("La orden no existe.");
+      if (orden.estado !== "ENVIADA" && orden.estado !== "RECIBIDA_PARCIAL")
+        throw new AbastecimientoError(
+          "Solo se reciben órdenes enviadas o recibidas en parte.",
+        );
+      const fechaRecepcion = new Date().toISOString();
+      let pendientesRevision = 0;
+      let pendientesFrio = 0;
+      for (const linea of input.lineas) {
+        const item = orden.items.find((i) => i.id === linea.itemId);
+        if (!item)
+          throw new AbastecimientoError("Hay una línea ajena a la orden.");
+        const pendiente = item.cantidad - item.recibida - item.rechazada;
+        if (linea.aceptada + linea.rechazada > pendiente)
+          throw new AbastecimientoError(
+            `Una línea supera lo pendiente de la orden (quedan ${pendiente} unidades).`,
+          );
+        if (linea.aceptada > 0) {
+          const r = await receiveFefoTx(
+            tx,
+            {
+              medicamentoId: item.medicamentoId,
+              ubicacionId: input.ubicacionId,
+              cantidad: linea.aceptada,
+              numeroLote: linea.numeroLote,
+              rotuloVencimiento: linea.vencimiento,
+              precisionVencimiento: "DIA",
+              fechaFabricacion: "",
+              fechaRecepcion,
+              verificado: true,
+              guia: input.guia,
+              lecturaFrio: linea.lecturaFrio,
+              motivo: `Orden de compra #${orden.id}`,
+            },
             usuarioId,
+            sucursalId,
+          );
+          if (r.pendiente) pendientesRevision++;
+          if (r.cuarentenaFrio) pendientesFrio++;
+        }
+        if (linea.rechazada > 0)
+          await tx.productoRechazado.create({
+            data: {
+              ordenId: orden.id,
+              proveedorId: orden.proveedorId,
+              medicamentoId: item.medicamentoId,
+              numeroLote: linea.numeroLote || null,
+              cantidad: linea.rechazada,
+              motivo: linea.motivoRechazo ?? "OTRO",
+              detalle: linea.detalle || null,
+              usuarioId,
+            },
+          });
+        await tx.ordenCompraItem.update({
+          where: { id: item.id },
+          data: {
+            recibida: { increment: linea.aceptada },
+            rechazada: { increment: linea.rechazada },
           },
         });
-      await tx.ordenCompraItem.update({
-        where: { id: item.id },
+      }
+      const items = await tx.ordenCompraItem.findMany({
+        where: { ordenId: orden.id },
+      });
+      const completa = items.every(
+        (i) => i.recibida + i.rechazada >= i.cantidad,
+      );
+      await tx.ordenCompra.update({
+        where: { id: orden.id },
         data: {
-          recibida: { increment: linea.aceptada },
-          rechazada: { increment: linea.rechazada },
+          estado: completa ? "RECIBIDA" : "RECIBIDA_PARCIAL",
+          recibidaEn: completa ? new Date() : null,
         },
       });
-    }
-    const items = await tx.ordenCompraItem.findMany({
-      where: { ordenId: orden.id },
-    });
-    const completa = items.every((i) => i.recibida + i.rechazada >= i.cantidad);
-    await tx.ordenCompra.update({
-      where: { id: orden.id },
-      data: {
-        estado: completa ? "RECIBIDA" : "RECIBIDA_PARCIAL",
-        recibidaEn: completa ? new Date() : null,
-      },
-    });
-    return { completa, pendientesRevision };
-  }, serializable);
+      return { completa, pendientesRevision, pendientesFrio };
+    },
+  );
 }
 
 // ----------------------------------------------------------- Devoluciones
@@ -189,8 +205,9 @@ export async function crearDevolucion(
           cantidad: item.cantidad,
         },
       });
-      await tx.movimientoStock.create({
-        data: {
+      await registrarMovimientoStock(
+        tx,
+        {
           tipo: "SALIDA",
           cantidad: item.cantidad,
           loteId: stock.loteId,
@@ -199,7 +216,8 @@ export async function crearDevolucion(
           origen: "DEVOLUCION_PROVEEDOR",
           motivo: `Devolución a proveedor #${devolucion.id}`,
         },
-      });
+        { referencia: input.guia },
+      );
     }
     return devolucion;
   }, serializable);

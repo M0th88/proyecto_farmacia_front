@@ -28,7 +28,9 @@ function load(path, deps = {}) {
   return result.exports;
 }
 
-const validacion = load("../src/lib/validation/dispensacion.ts");
+const validacion = load("../src/lib/validation/dispensacion.ts", {
+  "@/lib/types/cadena-de-frio": load("../src/lib/types/cadena-de-frio.ts"),
+});
 const {
   dispensacionSchema,
   previsionSchema,
@@ -186,6 +188,8 @@ for (const [antes, despues] of [
     "server-only": {},
     "@/generated/asistencial/client": { Prisma: {} },
     "@/lib/db/prisma-asistencial": { prismaAsistencial: db },
+    "@/lib/inventario/cadena-de-frio": {},
+    "@/lib/private/stock-dates": load("../src/lib/private/stock-dates.ts"),
     "@/lib/validation/dispensacion": validacion,
     "@/lib/validation/recetas": {
       hoyChile: (fecha = ahora) => recetas.hoyChile(fecha),

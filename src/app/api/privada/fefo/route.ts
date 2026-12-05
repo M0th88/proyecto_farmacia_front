@@ -6,6 +6,7 @@ import {
 } from "@/lib/auth/confirm-deletion";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { canOperate } from "@/lib/fefo";
+import { registrarRecepcionFrio } from "@/lib/inventario/cadena-de-frio";
 import { currentPrivateUser } from "@/lib/private/auth";
 import {
   BranchAccessError,
@@ -20,9 +21,11 @@ import {
   exigirSucursalActiva,
   exigirUbicacionActiva,
 } from "@/lib/private/configuracion-almacen";
+import { registrarMovimientoStock } from "@/lib/private/controlados";
 import { deleteWarehouseRecord } from "@/lib/private/delete-warehouse-record";
 import { receiveFefo } from "@/lib/private/fefo-inventory";
 import { stockDate, stockExpiry } from "@/lib/private/stock-dates";
+import { lecturaFrioSchema } from "@/lib/types/cadena-de-frio";
 import { lotStates, receiptSchema } from "@/lib/types/fefo";
 
 const id = z.number().int().positive();
@@ -70,6 +73,7 @@ const actions = z.discriminatedUnion("accion", [
   }),
   z.object({
     accion: z.literal("TRASPASAR"),
+    lecturaFrio: lecturaFrioSchema.optional(),
     stockId: id,
     destinoId: id,
     cantidad: z.number().int().positive(),
@@ -86,6 +90,7 @@ const actions = z.discriminatedUnion("accion", [
   z.object({
     accion: z.literal("APROBAR"),
     revisionId: id,
+    guia: z.string().trim().max(120).optional(),
     numeroLote: z.string().trim().min(1).max(100),
     rotulo: z.iso.date(),
     motivo: reason,
@@ -130,6 +135,7 @@ export async function GET(request: Request) {
           tipo: true,
           sucursalId: true,
           activa: true,
+          equipoFrio: { select: { nombre: true } },
         },
       }),
       prismaPrivada.ubicacionGeografica.findMany({
@@ -183,6 +189,8 @@ export async function GET(request: Request) {
                 nombre: true,
                 concentracion: true,
                 formaFarmaceutica: true,
+                frioMinimo: true,
+                frioMaximo: true,
               },
             },
           },
@@ -239,7 +247,7 @@ export async function DELETE(request: Request) {
       {
         error:
           tipo === "sucursal"
-            ? "La sucursal tiene ubicaciones, usuarios, ventas o recetas vinculadas."
+            ? "La sucursal tiene ubicaciones, usuarios, ventas, recetas o movimientos del libro vinculados."
             : "La ubicación tiene existencias, movimientos, revisiones o ventas vinculadas.",
       },
       { status: 409 },
@@ -324,7 +332,7 @@ export async function PATCH(request: Request) {
   const sucursalId = branchScope(user);
   try {
     requireBranch(sucursalId);
-    await prismaPrivada.$transaction(
+    const resultado = await prismaPrivada.$transaction(
       async (tx) => {
         if (
           input.accion === "UBICACION_GEOGRAFICA" ||
@@ -503,21 +511,22 @@ export async function PATCH(request: Request) {
           });
           if (!retirado.count)
             throw new Error("El saldo cambió. Actualiza e intenta nuevamente.");
-          await tx.movimientoStock.create({
-            data: {
-              loteId: stock.loteId,
-              ubicacionId: stock.ubicacionId,
-              usuarioId: user.id,
-              tipo: "SALIDA",
-              cantidad: stock.cantidad,
-              origen: "RETIRO_FISICO_VENCIDO",
-              motivo: input.motivo,
-            },
+          await registrarMovimientoStock(tx, {
+            loteId: stock.loteId,
+            ubicacionId: stock.ubicacionId,
+            usuarioId: user.id,
+            tipo: "SALIDA",
+            cantidad: stock.cantidad,
+            origen: "RETIRO_FISICO_VENCIDO",
+            motivo: input.motivo,
           });
         } else if (input.accion === "TRASPASAR") {
           const stock = await tx.stock.findUnique({
             where: { id: input.stockId },
-            include: { ubicacion: true },
+            include: {
+              ubicacion: true,
+              lote: { include: { medicamento: true } },
+            },
           });
           const target = await exigirUbicacionActiva(tx, input.destinoId);
           requireBranch(sucursalId, stock?.ubicacion.sucursalId ?? null);
@@ -555,7 +564,7 @@ export async function PATCH(request: Request) {
           });
           if (!trasladado.count)
             throw new Error("El saldo cambió. Actualiza e intenta nuevamente.");
-          await tx.stock.upsert({
+          const destino = await tx.stock.upsert({
             where: {
               loteId_ubicacionId: {
                 loteId: stock.loteId,
@@ -573,12 +582,22 @@ export async function PATCH(request: Request) {
               fechaRecepcion: reception,
             },
           });
+          await registrarRecepcionFrio(
+            tx,
+            destino,
+            stock.lote.medicamento,
+            input.cantidad,
+            user.id,
+            input.lecturaFrio,
+            "TRASPASO",
+          );
           for (const [location, quantity] of [
             [stock.ubicacionId, -input.cantidad],
             [target.id, input.cantidad],
           ])
-            await tx.movimientoStock.create({
-              data: {
+            await registrarMovimientoStock(
+              tx,
+              {
                 loteId: stock.loteId,
                 ubicacionId: location,
                 usuarioId: user.id,
@@ -587,7 +606,11 @@ export async function PATCH(request: Request) {
                 origen: "TRASPASO_FISICO",
                 motivo: input.motivo,
               },
-            });
+              {
+                soloInventario:
+                  stock.ubicacion.sucursalId === target.sucursalId,
+              },
+            );
         } else if (input.accion === "DEVOLVER") {
           const detail = await tx.detalleVenta.findUnique({
             where: { id: input.detalleVentaId },
@@ -723,6 +746,18 @@ export async function PATCH(request: Request) {
               fechaRecepcion: reception,
             },
           });
+          const producto = await tx.medicamento.findUniqueOrThrow({
+            where: { id: review.medicamentoId },
+            select: { frioMinimo: true, frioMaximo: true },
+          });
+          const cuarentenaFrio = await registrarRecepcionFrio(
+            tx,
+            saved,
+            producto,
+            review.cantidad,
+            user.id,
+            lecturaFrioSchema.safeParse(review.evidenciaFrio).data,
+          );
           await tx.revisionInventario.update({
             where: { id: review.id },
             data: {
@@ -733,8 +768,9 @@ export async function PATCH(request: Request) {
               stockDestinoId: saved.id,
             },
           });
-          await tx.movimientoStock.create({
-            data: {
+          await registrarMovimientoStock(
+            tx,
+            {
               loteId: lot.id,
               ubicacionId: location.id,
               cantidad: review.cantidad,
@@ -743,12 +779,21 @@ export async function PATCH(request: Request) {
               origen: "REVISION_APROBADA",
               motivo: `Revisión #${review.id} · ${input.motivo}`,
             },
-          });
+            {
+              referencia:
+                input.guia ||
+                review.referenciaRecepcion ||
+                (review.detalleVentaId
+                  ? `Devolución · detalle #${review.detalleVentaId}`
+                  : undefined),
+            },
+          );
+          return { cuarentenaFrio };
         }
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
-    return Response.json({ success: true });
+    return Response.json({ success: true, ...resultado });
   } catch (error) {
     return failure(error);
   }

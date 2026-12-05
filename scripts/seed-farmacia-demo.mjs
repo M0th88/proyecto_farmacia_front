@@ -314,22 +314,6 @@ try {
     if (r.rowCount) anotar(`Rol «${rol}»: permisos ${permisos.join(", ")}`);
   }
 
-  // 7. Apertura del libro de controlados con el stock actual.
-  if (tablas.has("RegistroControlado")) {
-    const r = await q(
-      `INSERT INTO "RegistroControlado" ("medicamentoId", tipo, cantidad, saldo, detalle, "creadoEn")
-       SELECT m.id, 'APERTURA', t.total, t.total, 'Apertura con la carga inicial de demostración', NOW()
-         FROM "Medicamento" m
-         CROSS JOIN LATERAL (
-           SELECT COALESCE(SUM(s.cantidad), 0)::int AS total
-             FROM "Stock" s JOIN "Lote" l ON l.id = s."loteId"
-            WHERE l."medicamentoId" = m.id) t
-        WHERE m."condicionVenta" IN ('RECETA_RETENIDA', 'RECETA_CHEQUE')
-          AND NOT EXISTS (SELECT 1 FROM "RegistroControlado" r WHERE r."medicamentoId" = m.id)`,
-    );
-    anotar(`${r.rowCount} libros de controlados abiertos`);
-  }
-
   if (aplicar) {
     await q("COMMIT");
     console.log("Datos de demostración aplicados:");

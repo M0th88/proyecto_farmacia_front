@@ -28,7 +28,6 @@ function load(path) {
 }
 
 const {
-  esControlado,
   problemaLineasReceta,
   problemaReceta,
   recetaRequerida,
@@ -58,8 +57,6 @@ assert.equal(
   "CHEQUE",
 );
 assert.equal(recetaRequerida(["SIN_CLASIFICAR"]), null);
-assert.ok(esControlado("RECETA_CHEQUE") && esControlado("RECETA_RETENIDA"));
-assert.ok(!esControlado("RECETA_SIMPLE"));
 
 // Esquema: RUT con dígito verificador, folio obligatorio, vigencia máxima.
 assert.ok(parse().success);

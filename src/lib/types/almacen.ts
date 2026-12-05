@@ -13,6 +13,7 @@ export type UbicacionGeograficaAlmacen = {
 };
 
 export type UbicacionInventarioAlmacen = {
+  equipoFrio: { nombre: string } | null;
   id: number;
   nombre: string;
   tipo: string;
