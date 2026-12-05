@@ -3,6 +3,7 @@ import type { z } from "zod";
 import { Prisma } from "@/generated/privada/client";
 import { prismaPrivada as db } from "@/lib/db/prisma-privada";
 import { requireBranch } from "@/lib/private/branch-access";
+import { exigirUbicacionActiva } from "@/lib/private/configuracion-almacen";
 import { receiveFefoTx } from "@/lib/private/fefo-inventory";
 import {
   type alertaRetiroSchema,
@@ -30,6 +31,7 @@ export async function recibirOrden(
 ) {
   return db.$transaction(async (tx) => {
     requireBranch(sucursalId);
+    await exigirUbicacionActiva(tx, input.ubicacionId);
     if (sucursalId !== undefined) {
       const ubicacion = await tx.ubicacionInventario.findUnique({
         where: { id: input.ubicacionId },

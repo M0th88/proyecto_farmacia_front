@@ -1,5 +1,6 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { usePharmacy } from "@/components/pharmacy-provider";
 import { RecordDetails } from "@/components/record-details";
@@ -11,8 +12,17 @@ import {
   productTextFields,
   saleConditions,
 } from "@/lib/types/productos";
-import { getProduct, productOptions, productsQueryKey } from "../actions";
-import { ProductForm } from "./product-form";
+import {
+  getProduct,
+  productOptions,
+  productOptionsQueryKey,
+  productsQueryKey,
+} from "../actions";
+
+const ProductForm = dynamic(
+  () => import("./product-form").then((mod) => mod.ProductForm),
+  { loading: () => <Skeleton style={{ height: 300 }} /> },
+);
 
 export function ProductRecordDialog({
   id,
@@ -29,15 +39,13 @@ export function ProductRecordDialog({
   const [saving, setSaving] = useState(false);
   const query = useQuery({
     queryKey: [...productsQueryKey, "detail", currentUserId, id],
-    queryFn: async () => {
-      const [product, options] = await Promise.all([
-        getProduct(pharmacy, id),
-        productOptions(pharmacy),
-      ]);
-      return { product, options };
-    },
+    queryFn: () => getProduct(pharmacy, id),
   });
-  const profile = query.data?.product.profile;
+  const options = useQuery({
+    queryKey: [...productOptionsQueryKey, currentUserId],
+    queryFn: productOptions.bind(null, pharmacy),
+  });
+  const profile = query.data?.profile;
   return (
     <Modal
       open
@@ -51,19 +59,26 @@ export function ProductRecordDialog({
           : "Datos registrados del producto."
       }
     >
-      {query.isPending ? (
+      {query.isPending || options.isPending ? (
         <Skeleton style={{ height: 300 }} />
-      ) : query.isError ? (
+      ) : query.isError || options.isError ? (
         <div role="alert">
-          <p>{query.error.message}</p>
-          <Button onClick={() => void query.refetch()}>Reintentar</Button>
+          <p>{query.error?.message ?? options.error?.message}</p>
+          <Button
+            onClick={() => {
+              if (query.isError) void query.refetch();
+              if (options.isError) void options.refetch();
+            }}
+          >
+            Reintentar
+          </Button>
         </div>
       ) : (
         profile &&
         (editing ? (
           <ProductForm
-            product={query.data.product}
-            options={query.data.options}
+            product={query.data}
+            options={options.data}
             onSaved={onClose}
             onCancel={onClose}
             onSavingChange={setSaving}
@@ -80,7 +95,7 @@ export function ProductRecordDialog({
                   ]),
                 ),
                 Categoría:
-                  query.data.options.categorias.find(
+                  options.data.categorias.find(
                     (category) => category.id === profile.categoriaId,
                   )?.nombre ?? "Sin categoría",
                 "Condición de venta": saleConditions.find(
@@ -95,13 +110,13 @@ export function ProductRecordDialog({
                     profile.fichaChile[field.name] || "—",
                   ]),
                 ),
-                Creado: new Date(query.data.product.creadoEn).toLocaleString(
+                Creado: new Date(query.data.creadoEn).toLocaleString("es-CL", {
+                  timeZone: "America/Santiago",
+                }),
+                Actualizado: new Date(query.data.actualizadoEn).toLocaleString(
                   "es-CL",
                   { timeZone: "America/Santiago" },
                 ),
-                Actualizado: new Date(
-                  query.data.product.actualizadoEn,
-                ).toLocaleString("es-CL", { timeZone: "America/Santiago" }),
               }}
             />
             <Button variant="outline" onClick={onClose}>

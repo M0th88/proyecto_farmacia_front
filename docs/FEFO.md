@@ -4,11 +4,15 @@
 
 - `/privada/punto-de-venta`: seleccionar sucursal, presentación, cantidades y pago; **Preparar lotes** muestra la asignación FEFO y los faltantes. Confirmar físicamente número de lote y cantidad de cada fila antes de registrar. Venta y dispensación conservan los mismos controles de condición de venta.
 - `/privada/stocks-y-lotes`: se conserva la tabla existente con búsqueda, ordenación, carga progresiva, virtualización, acciones y métricas. **Añadir stock** abre el modal de recepción con producto/presentación, ubicación/sucursal, lote, rótulo de vencimiento, precisión, fabricación, recepción y cantidad.
-- `/privada/sucursales-y-ubicaciones`: alta de sucursales, configuración de alertas y procedimientos FEFO, alta de ubicaciones y asignación de ubicaciones existentes sin sucursal. Acceso desde Almacén, Auditoría FEFO y el formulario de recepción. Las dos rutas anteriores redirigen a esta página.
+- `/privada/sucursales-y-ubicaciones`: creación, edición, desactivación y reactivación de ubicaciones geográficas, sucursales y ubicaciones de inventario. Una ciudad o zona (por ejemplo Temuco) agrupa varias sucursales; cada bodega o vitrina conserva una sola sucursal propietaria. La ubicación geográfica permite seleccionar varias sucursales mediante casillas. Acceso desde Almacén, Auditoría FEFO y el formulario de recepción. Las dos rutas anteriores redirigen a esta página.
 - `/privada/auditoria-fefo`: conciliación histórica, bloqueos, próximos vencimientos, lista de retiro físico, traspasos, revisiones y trazabilidad por lote. Acceso desde Reportes Generales y Stocks y Lotes. La ruta anterior `/privada/stocks-y-lotes/control-fefo` redirige a Auditoría FEFO.
 - `/privada/historial-y-reportes#operaciones-recientes`: estado de la operación, operador, sucursal, lote e ID de detalle necesario para registrar una devolución. Anular se realiza desde Auditoría FEFO y **no** reincorpora unidades.
 
 ## Datos y migración
+
+La migración `202612050001_ubicaciones_geograficas_y_estados` agrega ciudades o zonas y estados activo/inactivo sin modificar ni eliminar datos anteriores. Las sucursales y bodegas existentes quedan activas; no se infieren ciudades a partir de nombres. La configuración predeterminada de Prisma corresponde a la base privada; los scripts asistenciales siguen utilizando su configuración explícita.
+
+Desactivar conserva las existencias y el historial, pero impide nuevas recepciones, destinos de traspaso, liberaciones y ventas sobre sucursales o bodegas inactivas. Se conservan las consultas y las salidas para retirar o trasladar las unidades a una ubicación activa. Desactivar una ciudad exige desactivar o reasignar primero sus sucursales activas. Se puede reactivar posteriormente. Eliminar mantiene las restricciones existentes sobre registros con dependencias y exige confirmación de administrador.
 
 Para actualizar la base privada con FEFO y documentos del POS, ejecutar:
 

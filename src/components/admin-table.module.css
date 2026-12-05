@@ -281,3 +281,19 @@
     flex-direction: column;
   }
 }
+.checkboxGroup {
+  display: grid;
+  gap: 10px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid #d8d8d8;
+  border-radius: 8px;
+}
+
+.checkboxGroup legend {
+  padding: 0 4px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}

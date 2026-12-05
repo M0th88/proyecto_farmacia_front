@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { connection } from "next/server";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { pharmacies } from "@/lib/auth/pharmacies";
 import { requirePharmacySection } from "@/lib/auth/pharmacy-permissions";
 import {
@@ -60,7 +61,10 @@ export default async function CajaDelDiaPage({ params }: PharmacyParams) {
     <section className="pos-shell">
       <header className="pos-header">
         <div>
-          <h1>Caja del Día</h1>
+          <h1>
+            Caja del Día
+            <AyudaModulo modulo="caja-del-dia" />
+          </h1>
           <span>
             {pharmacy === "privada"
               ? "Resumen de las ventas internas registradas hoy en Chile."

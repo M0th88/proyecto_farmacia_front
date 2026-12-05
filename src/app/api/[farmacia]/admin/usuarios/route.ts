@@ -41,6 +41,7 @@ export const GET = pharmacyRoute(async (request, pharmacy, db) => {
       return Response.json(
         pharmacy === "privada"
           ? await prismaPrivada.sucursal.findMany({
+              where: { activa: true },
               orderBy: { nombre: "asc" },
               select: { id: true, nombre: true },
             })
@@ -107,11 +108,11 @@ export const POST = pharmacyRoute(async (request, pharmacy, db) => {
       );
     if (
       !(await prismaPrivada.sucursal.findUnique({
-        where: { id: profile.sucursalId },
+        where: { id: profile.sucursalId, activa: true },
       }))
     )
       return Response.json(
-        { error: "La sucursal no existe." },
+        { error: "La sucursal no existe o está inactiva." },
         { status: 400 },
       );
   }
@@ -194,7 +195,14 @@ export const PATCH = pharmacyRoute(async (request, pharmacy, db) => {
       );
     if (
       sucursalId &&
-      !(await prismaPrivada.sucursal.findUnique({ where: { id: sucursalId } }))
+      !(await prismaPrivada.sucursal.findUnique({
+        where: {
+          id: sucursalId,
+          ...(profile.sucursalId !== undefined || profile.activo === true
+            ? { activa: true }
+            : {}),
+        },
+      }))
     )
       return Response.json(
         { error: "La sucursal no existe." },

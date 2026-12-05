@@ -17,6 +17,7 @@ import type {
   ExistenciaCuarentena,
   VistaInventario,
 } from "@/lib/types/cuarentena";
+import { AyudaModulo } from "./ayuda-modulo";
 import { CuarentenaNav } from "./cuarentena-nav";
 import { EtiquetaExistencia } from "./etiqueta-existencia";
 import g from "./gestion.module.css";
@@ -223,7 +224,18 @@ export function InventarioCuarentena({ vista }: { vista: Vista }) {
     <section className="pos-shell">
       <header className="pos-header">
         <div>
-          <h1>{texto.titulo}</h1>
+          <h1>
+            {texto.titulo}
+            <AyudaModulo
+              modulo={
+                vista === "SANITARIA"
+                  ? "cuarentena-sanitaria"
+                  : vista === "TRANSITORIA"
+                    ? "cuarentena-transitoria"
+                    : "productos-vencidos"
+              }
+            />
+          </h1>
           <span>{texto.descripcion}</span>
           <CuarentenaNav farmacia={farmacia} actual={vista} />
         </div>

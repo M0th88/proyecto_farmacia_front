@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, PenLine } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { Modal } from "@/components/ui/modal";
 import type {
   RegistroLibro,
@@ -91,7 +92,10 @@ export function LibroControlados({
     <section className="pos-shell">
       <header className="pos-header">
         <div>
-          <h1>Libro de Controlados</h1>
+          <h1>
+            Libro de Controlados
+            <AyudaModulo modulo="libro-controlados" />
+          </h1>
           <span>
             Libro oficial digital de estupefacientes y psicotrópicos (ISP). Las
             ventas con receta retenida o cheque se anotan solas.

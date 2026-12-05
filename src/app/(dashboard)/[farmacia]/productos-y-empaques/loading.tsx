@@ -1,4 +1,5 @@
 import styles from "@/components/admin-table.module.css";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { TableSkeleton } from "@/components/table-skeleton";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -6,7 +7,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 export default function ProductsLoading() {
   return (
     <section className={styles.page}>
-      <h1 className={styles.title}>Productos y Empaques</h1>
+      <h1 className={styles.title}>
+        Productos y Empaques
+        <AyudaModulo modulo="productos-y-empaques" />
+      </h1>
       <div className="pos-metrics">
         {[
           "Productos",

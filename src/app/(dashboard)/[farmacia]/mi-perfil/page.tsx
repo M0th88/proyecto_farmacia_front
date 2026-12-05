@@ -2,6 +2,7 @@ import { Settings } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import styles from "@/components/admin-table.module.css";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { isSuperAdmin } from "@/lib/auth/identity";
 import { pharmacies } from "@/lib/auth/pharmacies";
 import {
@@ -40,7 +41,10 @@ async function ProfileContent({ params }: PharmacyParams) {
 
   return (
     <section className={`${styles.page} ${profileStyles.page}`}>
-      <h1 className={styles.title}>Mi perfil</h1>
+      <h1 className={styles.title}>
+        Mi perfil
+        <AyudaModulo modulo="mi-perfil" />
+      </h1>
       <div className={`${styles.card} ${profileStyles.card}`}>
         <ProfilePhotoForm
           name={name}

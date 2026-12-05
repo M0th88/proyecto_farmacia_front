@@ -60,7 +60,7 @@ export async function GET(request: Request) {
           },
         }),
         prismaPrivada.ubicacionInventario.findMany({
-          where: { sucursalId },
+          where: { sucursalId, activa: true, sucursal: { activa: true } },
           orderBy: { nombre: "asc" },
           select: { id: true, nombre: true, tipo: true, sucursalId: true },
         }),

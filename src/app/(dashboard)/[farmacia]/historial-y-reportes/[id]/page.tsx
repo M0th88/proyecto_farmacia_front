@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { pharmacies } from "@/lib/auth/pharmacies";
 import { resolvePharmacy } from "@/lib/auth/pharmacy-scope";
 import { requirePharmacyUser } from "@/lib/auth/session";
@@ -89,7 +90,10 @@ export default async function DocumentoVentaPage({
     <section className="pos-shell">
       <header className="pos-header">
         <div>
-          <h1>Venta #{venta.id}</h1>
+          <h1>
+            Venta #{venta.id}
+            <AyudaModulo modulo="historial-y-reportes" />
+          </h1>
           <p>
             {puedeVerHistorial && (
               <Link

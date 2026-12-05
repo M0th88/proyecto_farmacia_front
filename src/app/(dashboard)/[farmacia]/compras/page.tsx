@@ -37,7 +37,11 @@ export default async function ComprasPage({ params }: PharmacyParams) {
       select: { id: true, nombre: true, concentracion: true },
     }),
     db.ubicacionInventario.findMany({
-      where: { sucursalId: branchScope(user) ?? { not: null } },
+      where: {
+        sucursalId: branchScope(user) ?? { not: null },
+        activa: true,
+        sucursal: { activa: true },
+      },
       orderBy: { nombre: "asc" },
       select: {
         id: true,

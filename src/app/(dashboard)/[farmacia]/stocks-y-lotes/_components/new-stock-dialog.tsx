@@ -1,14 +1,22 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { usePharmacy } from "@/components/pharmacy-provider";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { stockOptions, stockOptionsQueryKey } from "../actions";
-import { ReceiptForm } from "./receipt-form";
-import { StockForm } from "./stock-form";
+
+const ReceiptForm = dynamic(
+  () => import("./receipt-form").then((mod) => mod.ReceiptForm),
+  { loading: () => <Skeleton style={{ height: 300 }} /> },
+);
+const StockForm = dynamic(
+  () => import("./stock-form").then((mod) => mod.StockForm),
+  { loading: () => <Skeleton style={{ height: 300 }} /> },
+);
 
 export function NewStockDialog({ currentUserId }: { currentUserId: number }) {
   const pharmacy = usePharmacy();

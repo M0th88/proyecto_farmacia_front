@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { requirePharmacySection } from "@/lib/auth/pharmacy-permissions";
 import {
   type PharmacyParams,
@@ -23,7 +24,10 @@ export default async function LibroControladosPage({
       <section className="pos-shell">
         <header className="pos-header">
           <div>
-            <h1>Libro de Controlados</h1>
+            <h1>
+              Libro de Controlados
+              <AyudaModulo modulo="libro-controlados" />
+            </h1>
             <span>
               Disponible en Farmacia Privada. La dispensación asistencial se
               registrará en su propio módulo.

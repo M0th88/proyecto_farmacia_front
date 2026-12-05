@@ -3,6 +3,7 @@
 import { Pencil, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useState } from "react";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import g from "@/components/gestion.module.css";
 import { Modal } from "@/components/ui/modal";
 import { enviar } from "@/lib/client-api";
@@ -71,7 +72,10 @@ export function Marcas({
     <section className="pos-shell">
       <header className="pos-header">
         <div>
-          <h1>Marcas</h1>
+          <h1>
+            Marcas
+            <AyudaModulo modulo="marcas" />
+          </h1>
           <span>
             Laboratorios y marcas comerciales. Asigna la marca a cada producto
             para distinguir alternativas del mismo principio activo.

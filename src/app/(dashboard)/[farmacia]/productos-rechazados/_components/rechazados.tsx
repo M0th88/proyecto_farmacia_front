@@ -4,6 +4,7 @@ import { Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import g from "@/components/gestion.module.css";
 import { enviar } from "@/lib/client-api";
 import {
@@ -71,7 +72,10 @@ export function Rechazados({ rechazos }: { rechazos: Rechazo[] }) {
     <section className="pos-shell">
       <header className="pos-header">
         <div>
-          <h1>Productos Rechazados</h1>
+          <h1>
+            Productos Rechazados
+            <AyudaModulo modulo="productos-rechazados" />
+          </h1>
           <span>
             Lo que no se aceptó al recibir una compra. Selecciona rechazos del
             mismo proveedor para devolvérselos.

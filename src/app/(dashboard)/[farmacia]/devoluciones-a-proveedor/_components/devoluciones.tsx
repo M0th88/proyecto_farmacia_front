@@ -4,6 +4,7 @@ import { FileCheck2, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import g from "@/components/gestion.module.css";
 import { Modal } from "@/components/ui/modal";
 import { clp, enviar } from "@/lib/client-api";
@@ -79,7 +80,10 @@ export function Devoluciones({
     <section className="pos-shell">
       <header className="pos-header">
         <div>
-          <h1>Devoluciones a Proveedor</h1>
+          <h1>
+            Devoluciones a Proveedor
+            <AyudaModulo modulo="devoluciones-a-proveedor" />
+          </h1>
           <span>
             Salida de productos vencidos, retirados del mercado o rechazados.
             Descuenta el stock y controla la nota de crédito del proveedor.

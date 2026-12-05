@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { connection } from "next/server";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { requirePharmacySection } from "@/lib/auth/pharmacy-permissions";
 import {
   type PharmacyParams,
@@ -35,7 +36,10 @@ export default async function RecetasPage({
       <section className="pos-shell">
         <header className="pos-header">
           <div>
-            <h1>Recetas</h1>
+            <h1>
+              Recetas
+              <AyudaModulo modulo="recetas" />
+            </h1>
             <span>
               Disponible en Farmacia Privada. Las recetas de la red pública se
               gestionarán en el módulo de dispensación asistencial.
@@ -117,7 +121,10 @@ export default async function RecetasPage({
     <section className="pos-shell">
       <header className="pos-header">
         <div>
-          <h1>Recetas</h1>
+          <h1>
+            Recetas
+            <AyudaModulo modulo="recetas" />
+          </h1>
           <span>
             Consulta las recetas revisadas en el POS, su referencia de archivo y
             el saldo de cada presentación.

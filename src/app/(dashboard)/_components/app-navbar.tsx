@@ -60,8 +60,16 @@ export function AppNavbar({
     };
   }, [navOpen]);
   return (
-    <header className={styles.navbar}>
+    <header
+      className={styles.navbar}
+      aria-label={`Navegación de ${pharmacy.name}`}
+    >
       <div className={styles.navbarStart}>
+        <AppSidebarTrigger
+          sidebarOpen={sidebarOpen}
+          mobileOpen={mobileOpen}
+          toggleSidebar={toggleSidebar}
+        />
         <Link
           href="/"
           aria-label="Volver a la selección de farmacia"
@@ -76,11 +84,6 @@ export function AppNavbar({
             loading="eager"
           />
         </Link>
-        <AppSidebarTrigger
-          sidebarOpen={sidebarOpen}
-          mobileOpen={mobileOpen}
-          toggleSidebar={toggleSidebar}
-        />
         <span className={styles.activePharmacy}>{pharmacy.name}</span>
       </div>
       <div className={styles.navbarEnd}>

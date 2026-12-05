@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import styles from "@/components/admin-table.module.css";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { UserProfileForm } from "@/components/user-profile-form";
 import {
   type PharmacyParams,
@@ -23,7 +24,10 @@ async function SettingsContent({ params }: PharmacyParams) {
   if (!user) redirect(`/login/${pharmacy}`);
   return (
     <section className={styles.page}>
-      <h1 className={styles.title}>Configuración</h1>
+      <h1 className={styles.title}>
+        Configuración
+        <AyudaModulo modulo="configuracion" />
+      </h1>
       <p className={styles.note}>Edita los datos de tu cuenta.</p>
       <section className={styles.card}>
         <UserProfileForm

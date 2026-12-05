@@ -26,7 +26,13 @@ export async function GET(request: Request) {
         lotes: {
           include: {
             stocks: {
-              where: { ubicacion: { sucursalId: branchId } },
+              where: {
+                ubicacion: {
+                  sucursalId: branchId,
+                  activa: true,
+                  sucursal: { activa: true },
+                },
+              },
               select: {
                 cantidad: true,
                 cantidadBloqueada: true,

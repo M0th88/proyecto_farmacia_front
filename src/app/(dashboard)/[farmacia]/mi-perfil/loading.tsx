@@ -1,4 +1,5 @@
 import styles from "@/components/admin-table.module.css";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { LoadingLines } from "@/components/section-loading";
 import { Skeleton } from "@/components/ui/skeleton";
 import profileStyles from "./mi-perfil.module.css";
@@ -10,7 +11,10 @@ export default function ProfileLoading() {
       role="status"
       aria-label="Cargando mi perfil"
     >
-      <h1 className={styles.title}>Mi perfil</h1>
+      <h1 className={styles.title}>
+        Mi perfil
+        <AyudaModulo modulo="mi-perfil" />
+      </h1>
       <div className={`${styles.card} ${profileStyles.card}`}>
         <div className={profileStyles.photoSection}>
           <Skeleton

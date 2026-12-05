@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { LoadingLines } from "@/components/section-loading";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -351,7 +352,10 @@ export function PuntoDeVentaPrivada({
           <div className={styles.brandIcon}>
             <Barcode size={22} aria-hidden="true" />
           </div>
-          <h1>POS</h1>
+          <h1>
+            POS
+            <AyudaModulo modulo="punto-de-venta" />
+          </h1>
         </div>
         {(puedeVerHistorial || puedeVerStock || puedeVerCaja) && (
           <nav className="pos-accesos" aria-label="Accesos del POS">

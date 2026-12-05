@@ -1,13 +1,18 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { usePharmacy } from "@/components/pharmacy-provider";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { productOptions, productOptionsQueryKey } from "../actions";
-import { ProductForm } from "./product-form";
+
+const ProductForm = dynamic(
+  () => import("./product-form").then((mod) => mod.ProductForm),
+  { loading: () => <Skeleton style={{ height: 300 }} /> },
+);
 
 export function NewProductDialog({
   currentUserId,

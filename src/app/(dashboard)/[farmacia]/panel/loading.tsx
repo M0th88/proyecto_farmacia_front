@@ -1,3 +1,4 @@
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { Skeleton } from "@/components/ui/skeleton";
 import styles from "./_components/panel.module.css";
 
@@ -10,7 +11,10 @@ export default function PanelLoading() {
     >
       <header className={styles.header}>
         <div>
-          <h1>Panel</h1>
+          <h1>
+            Panel
+            <AyudaModulo modulo="panel" />
+          </h1>
           <p>Cargando resumen de ventas e inventario…</p>
         </div>
       </header>

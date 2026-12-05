@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import styles from "@/components/admin-table.module.css";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { UserProfileForm } from "@/components/user-profile-form";
 import { requirePharmacySection } from "@/lib/auth/pharmacy-permissions";
 import {
@@ -52,7 +53,10 @@ async function EditContent({
           <Link href={`/${pharmacy}/usuarios`}>
             ← Volver a la tabla de usuarios
           </Link>
-          <h1>Usuarios</h1>
+          <h1>
+            Usuarios
+            <AyudaModulo modulo="usuarios" />
+          </h1>
           <span>Crea perfiles y define qué secciones puede ver cada rol.</span>
         </div>
       </header>

@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { requirePharmacySection } from "@/lib/auth/pharmacy-permissions";
 import {
   type PharmacyParams,
@@ -17,7 +18,10 @@ export default async function ConveniosPage({ params }: PharmacyParams) {
       <section className="pos-shell">
         <header className="pos-header">
           <div>
-            <h1>Convenios</h1>
+            <h1>
+              Convenios
+              <AyudaModulo modulo="convenios" />
+            </h1>
             <span>
               Disponible en Farmacia Privada. En la red pública la entrega es
               sin costo bajo programas de salud.

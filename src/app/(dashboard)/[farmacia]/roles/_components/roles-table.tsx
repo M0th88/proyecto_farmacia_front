@@ -3,6 +3,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import styles from "@/components/admin-table.module.css";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { DataTable } from "@/components/data-table";
 import { usePharmacy } from "@/components/pharmacy-provider";
 import { Button } from "@/components/ui/button";
@@ -114,7 +115,10 @@ export function RolesTable({
   return (
     <section className={styles.page}>
       <header className={roleStyles.encabezado}>
-        <h1 className={styles.title}>Roles</h1>
+        <h1 className={styles.title}>
+          Roles
+          <AyudaModulo modulo="roles" />
+        </h1>
         <p>
           Define qué puede ver y hacer cada perfil. Los permisos marcados como
           sensibles (anular ventas, liberar cuarentena, firmar el libro de

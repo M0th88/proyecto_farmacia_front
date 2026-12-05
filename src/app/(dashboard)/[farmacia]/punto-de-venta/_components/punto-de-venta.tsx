@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { usePharmacy } from "@/components/pharmacy-provider";
 import { LoadingLines } from "@/components/section-loading";
 import type { PrivatePermission } from "@/lib/private/permissions";
@@ -309,7 +310,10 @@ export function PuntoDeVenta({
             </div>
             <div>
               <small className={styles.eyebrow}>PUNTO DE VENTA</small>
-              <h1>POS</h1>
+              <h1>
+                POS
+                <AyudaModulo modulo="punto-de-venta" />
+              </h1>
             </div>
           </div>
           <span>Escanea, prepara el pedido y registra el cobro.</span>

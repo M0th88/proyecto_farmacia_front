@@ -1,6 +1,7 @@
 "use client";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -24,8 +25,15 @@ import {
   stockQueryKey,
   updateStock,
 } from "../actions";
-import { ReceiptForm } from "./receipt-form";
-import { StockForm } from "./stock-form";
+
+const ReceiptForm = dynamic(
+  () => import("./receipt-form").then((mod) => mod.ReceiptForm),
+  { loading: () => <Skeleton style={{ height: 300 }} /> },
+);
+const StockForm = dynamic(
+  () => import("./stock-form").then((mod) => mod.StockForm),
+  { loading: () => <Skeleton style={{ height: 300 }} /> },
+);
 
 export function StockRecordDialog({
   row,

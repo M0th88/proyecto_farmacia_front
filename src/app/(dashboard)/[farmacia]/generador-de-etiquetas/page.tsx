@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { requirePharmacySection } from "@/lib/auth/pharmacy-permissions";
 import {
   type PharmacyParams,
@@ -46,7 +47,10 @@ export default async function EtiquetasProductosPage({
     <section className="pos-shell">
       <header className="pos-header">
         <div>
-          <h1>Generador de etiquetas</h1>
+          <h1>
+            Generador de etiquetas
+            <AyudaModulo modulo="generador-de-etiquetas" />
+          </h1>
           <span>
             Asigna códigos internos e imprime etiquetas para venta por unidad.
           </span>

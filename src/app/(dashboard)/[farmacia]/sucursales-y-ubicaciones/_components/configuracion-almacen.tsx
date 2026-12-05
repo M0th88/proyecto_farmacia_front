@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import styles from "@/components/admin-table.module.css";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { DeleteRecordDialog } from "@/components/delete-record-dialog";
 import {
   type Action,
@@ -12,33 +13,29 @@ import {
 import { TableSkeleton } from "@/components/table-skeleton";
 import { Button } from "@/components/ui/button";
 import { enviar } from "@/lib/client-api";
-import type { Branch } from "@/lib/types/fefo-control";
+import type {
+  SucursalAlmacen as Branch,
+  ConfiguracionAlmacenDatos,
+  UbicacionInventarioAlmacen as Ubicacion,
+  UbicacionGeograficaAlmacen,
+} from "@/lib/types/almacen";
 import layout from "./configuracion-almacen.module.css";
 import { descripcionAlmacen } from "./descripcion-almacen";
 
-type Ubicacion = {
-  id: number;
-  nombre: string;
-  tipo: string;
-  sucursalId: number | null;
-};
-
-type Configuracion = {
-  sucursales: Branch[];
-  ubicaciones: Ubicacion[];
-  puedeConfigurar: boolean;
-  puedeEliminar: boolean;
-};
+type Configuracion = ConfiguracionAlmacenDatos;
 
 const encabezados = {
+  geograficas: ["Ubicación geográfica", "Sucursales", "Estado", "Acciones"],
   sucursales: [
     "Sucursal",
+    "Ubicación geográfica",
     "Alertas",
     "Excepciones FEFO",
     "Reingreso",
+    "Estado",
     "Acciones",
   ],
-  ubicaciones: ["Ubicación", "Tipo", "Sucursal", "Acciones"],
+  ubicaciones: ["Bodega o vitrina", "Tipo", "Sucursal", "Estado", "Acciones"],
 };
 
 type Seccion = keyof typeof encabezados;
@@ -47,7 +44,10 @@ function Almacen({ children }: { children: ReactNode }) {
   return (
     <section className={styles.page}>
       <header>
-        <h1 className={styles.title}>Sucursales y Ubicaciones</h1>
+        <h1 className={styles.title}>
+          Sucursales y Ubicaciones
+          <AyudaModulo modulo="sucursales-y-ubicaciones" />
+        </h1>
         <p className={styles.note}>{descripcionAlmacen}</p>
       </header>
       {children}
@@ -68,7 +68,11 @@ function AlmacenSection({
     <section className={layout.section} id={id} aria-labelledby={`${id}-title`}>
       <header className={layout.sectionHeader}>
         <h2 id={`${id}-title`}>
-          {id === "sucursales" ? "Sucursales" : "Ubicaciones"}
+          {id === "sucursales"
+            ? "Sucursales"
+            : id === "geograficas"
+              ? "Ubicaciones geográficas"
+              : "Ubicaciones de inventario"}
         </h2>
         {action}
       </header>
@@ -80,6 +84,9 @@ function AlmacenSection({
 export function ConfiguracionAlmacenLoading() {
   return (
     <Almacen>
+      <AlmacenSection id="geograficas">
+        <TableSkeleton headers={encabezados.geograficas} />
+      </AlmacenSection>
       <AlmacenSection id="sucursales">
         <TableSkeleton headers={encabezados.sucursales} />
       </AlmacenSection>
@@ -121,13 +128,20 @@ function TablaAlmacen({
   );
 }
 
-function sucursalAction(sucursal?: Branch): Action {
+function sucursalAction(
+  sucursal?: Branch,
+  geograficas: UbicacionGeograficaAlmacen[] = [],
+  administrador = false,
+): Action {
   return {
-    title: sucursal ? "Configurar sucursal" : "Nueva sucursal",
+    title: sucursal ? "Editar sucursal" : "Nueva sucursal",
     body: {
       accion: "SUCURSAL",
       ...(sucursal && { id: sucursal.id }),
       nombre: sucursal?.nombre ?? "",
+      ...(administrador && {
+        ubicacionGeograficaId: sucursal?.ubicacionGeograficaId ?? null,
+      }),
       alertasDias: sucursal?.alertasDias.join(", ") ?? "7, 30",
       permiteExcepcion: sucursal?.permiteExcepcion ?? false,
       permiteReingreso: sucursal?.permiteReingreso ?? false,
@@ -135,6 +149,25 @@ function sucursalAction(sucursal?: Branch): Action {
     },
     fields: [
       { key: "nombre", label: "Nombre real de la sucursal" },
+      ...(administrador
+        ? [
+            {
+              key: "ubicacionGeograficaId",
+              label: "Ubicación geográfica (ciudad o zona)",
+              type: "number",
+              optional: true,
+              options: geograficas
+                .filter(
+                  (geo) =>
+                    geo.activa || geo.id === sucursal?.ubicacionGeograficaId,
+                )
+                .map((geo) => ({
+                  value: geo.id,
+                  label: `${geo.nombre}${geo.activa ? "" : " · Inactiva"}`,
+                })),
+            },
+          ]
+        : []),
       {
         key: "alertasDias",
         label: "Umbrales de alerta en días, separados por comas",
@@ -161,35 +194,73 @@ function sucursalAction(sucursal?: Branch): Action {
 function ubicacionAction(sucursales: Branch[], ubicacion?: Ubicacion): Action {
   return {
     title: ubicacion
-      ? `Asignar sucursal a ${ubicacion.nombre}`
-      : "Nueva ubicación",
+      ? `Editar ubicación: ${ubicacion.nombre}`
+      : "Nueva ubicación de inventario",
     body: {
       ...(ubicacion
-        ? { accion: "UBICACION", ubicacionId: ubicacion.id }
-        : { accion: "CREAR_UBICACION", nombre: "", tipo: "BODEGA" }),
-      sucursalId: "",
+        ? { accion: "EDITAR_UBICACION", ubicacionId: ubicacion.id }
+        : { accion: "CREAR_UBICACION" }),
+      nombre: ubicacion?.nombre ?? "",
+      tipo: ubicacion?.tipo ?? "BODEGA",
+      sucursalId: ubicacion?.sucursalId ?? "",
     },
     fields: [
-      ...(!ubicacion
-        ? [
-            { key: "nombre", label: "Nombre" },
-            {
-              key: "tipo",
-              label: "Tipo",
-              options: [
-                { value: "BODEGA", label: "Bodega" },
-                { value: "VITRINA", label: "Vitrina" },
-              ],
-            },
-          ]
-        : []),
+      ...[
+        { key: "nombre", label: "Nombre" },
+        {
+          key: "tipo",
+          label: "Tipo",
+          options: [
+            { value: "BODEGA", label: "Bodega" },
+            { value: "VITRINA", label: "Vitrina" },
+          ],
+        },
+      ],
       {
         key: "sucursalId",
         label: "Sucursal",
         type: "number",
-        options: sucursales.map(({ id, nombre }) => ({
-          value: id,
-          label: nombre,
+        options: sucursales
+          .filter(
+            (sucursal) =>
+              sucursal.activa || sucursal.id === ubicacion?.sucursalId,
+          )
+          .filter(
+            (sucursal) =>
+              !ubicacion?.sucursalId || sucursal.id === ubicacion.sucursalId,
+          )
+          .map(({ id, nombre }) => ({
+            value: id,
+            label: nombre,
+          })),
+      },
+    ],
+  };
+}
+
+function geograficaAction(
+  sucursales: Branch[],
+  geografica?: UbicacionGeograficaAlmacen,
+): Action {
+  return {
+    title: geografica
+      ? "Editar ubicación geográfica"
+      : "Nueva ubicación geográfica",
+    body: {
+      accion: "UBICACION_GEOGRAFICA",
+      ...(geografica && { id: geografica.id }),
+      nombre: geografica?.nombre ?? "",
+      sucursalIds: geografica?.sucursalIds ?? [],
+    },
+    fields: [
+      { key: "nombre", label: "Ciudad o zona (por ejemplo, Temuco)" },
+      {
+        key: "sucursalIds",
+        label: "Sucursales de esta ubicación (selecciona varias)",
+        type: "multiselect",
+        options: sucursales.map((sucursal) => ({
+          value: sucursal.id,
+          label: `${sucursal.nombre}${sucursal.activa ? "" : " · Inactiva"}${sucursal.ubicacionGeograficaId && sucursal.ubicacionGeograficaId !== geografica?.id ? " · Asignada a otra ciudad o zona" : ""}`,
         })),
       },
     ],
@@ -253,8 +324,13 @@ export function ConfiguracionAlmacen() {
       </Almacen>
     );
 
-  const { sucursales, ubicaciones, puedeConfigurar, puedeEliminar } =
-    query.data;
+  const {
+    sucursales,
+    ubicaciones,
+    geograficas,
+    puedeConfigurar,
+    puedeEliminar,
+  } = query.data;
   const sucursalesPorId = new Map(
     sucursales.map((item) => [item.id, item.nombre]),
   );
@@ -264,13 +340,91 @@ export function ConfiguracionAlmacen() {
     setAction(nuevaAccion);
   }
 
+  function estado(
+    id: number,
+    nombre: string,
+    tipo: "sucursal" | "ubicacion" | "geografica",
+    activa: boolean,
+  ) {
+    return (
+      <Button
+        variant="outline"
+        aria-label={`${activa ? "Desactivar" : "Reactivar"} ${nombre}`}
+        onClick={() =>
+          abrir({
+            title: `${activa ? "Desactivar" : "Reactivar"} ${nombre}`,
+            body: { accion: "ESTADO_ALMACEN", tipo, id, activa: !activa },
+            fields: [],
+          })
+        }
+      >
+        {activa ? "Desactivar" : "Reactivar"}
+      </Button>
+    );
+  }
+
   return (
     <Almacen>
       <AlmacenSection
+        id="geograficas"
+        action={
+          puedeConfigurar &&
+          puedeEliminar && (
+            <Button onClick={() => abrir(geograficaAction(sucursales))}>
+              Nueva ubicación geográfica
+            </Button>
+          )
+        }
+      >
+        <p className={styles.note}>
+          Una ciudad o zona, como Temuco, puede agrupar varias sucursales.
+          Selecciónalas al crear o editar la ubicación.
+        </p>
+        <TablaAlmacen seccion="geograficas">
+          {geograficas.length
+            ? geograficas.map((geo) => (
+                <tr key={geo.id}>
+                  <td>
+                    <strong>{geo.nombre}</strong>
+                  </td>
+                  <td>
+                    {geo.sucursalIds
+                      .map((id) => sucursalesPorId.get(id))
+                      .filter(Boolean)
+                      .join(", ") || "Sin sucursales asignadas"}
+                  </td>
+                  <td>{geo.activa ? "Activa" : "Inactiva"}</td>
+                  <td>
+                    {puedeConfigurar && puedeEliminar && (
+                      <div className={styles.inline}>
+                        <Button
+                          variant="outline"
+                          aria-label={`Editar ${geo.nombre}`}
+                          onClick={() =>
+                            abrir(geograficaAction(sucursales, geo))
+                          }
+                        >
+                          Editar
+                        </Button>
+                        {estado(geo.id, geo.nombre, "geografica", geo.activa)}
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))
+            : null}
+        </TablaAlmacen>
+      </AlmacenSection>
+      <AlmacenSection
         id="sucursales"
         action={
-          puedeEliminar && (
-            <Button onClick={() => abrir(sucursalAction())}>
+          puedeEliminar &&
+          puedeConfigurar && (
+            <Button
+              onClick={() =>
+                abrir(sucursalAction(undefined, geograficas, puedeEliminar))
+              }
+            >
               Nueva sucursal
             </Button>
           )
@@ -283,6 +437,11 @@ export function ConfiguracionAlmacen() {
                   <td>
                     <strong>{sucursal.nombre}</strong>
                   </td>
+                  <td>
+                    {geograficas.find(
+                      (geo) => geo.id === sucursal.ubicacionGeograficaId,
+                    )?.nombre ?? "Sin ubicación geográfica"}
+                  </td>
                   <td>{sucursal.alertasDias.join(", ")} días</td>
                   <td>
                     {sucursal.permiteExcepcion
@@ -294,16 +453,33 @@ export function ConfiguracionAlmacen() {
                       ? "Tras revisión"
                       : "Deshabilitado"}
                   </td>
+                  <td>{sucursal.activa ? "Activa" : "Inactiva"}</td>
                   <td>
                     <div className={styles.inline}>
                       {puedeConfigurar && (
                         <Button
                           variant="outline"
-                          onClick={() => abrir(sucursalAction(sucursal))}
+                          onClick={() =>
+                            abrir(
+                              sucursalAction(
+                                sucursal,
+                                geograficas,
+                                puedeEliminar,
+                              ),
+                            )
+                          }
+                          aria-label={`Editar ${sucursal.nombre}`}
                         >
-                          Configurar
+                          Editar
                         </Button>
                       )}
+                      {puedeConfigurar &&
+                        estado(
+                          sucursal.id,
+                          sucursal.nombre,
+                          "sucursal",
+                          sucursal.activa,
+                        )}
                       {puedeEliminar && (
                         <Button
                           variant="outline"
@@ -331,14 +507,18 @@ export function ConfiguracionAlmacen() {
         action={
           puedeConfigurar && (
             <Button
-              disabled={!sucursales.length}
+              disabled={!sucursales.some((sucursal) => sucursal.activa)}
               onClick={() => abrir(ubicacionAction(sucursales))}
             >
-              Nueva ubicación
+              Nueva ubicación de inventario
             </Button>
           )
         }
       >
+        <p className={styles.note}>
+          Bodegas y vitrinas pertenecen a una sola sucursal y mantienen sus
+          existencias separadas.
+        </p>
         {puedeConfigurar && !sucursales.length && (
           <p className={styles.note}>
             Crea una sucursal para poder crear o asignar ubicaciones.
@@ -362,20 +542,33 @@ export function ConfiguracionAlmacen() {
                     {ubicacion.sucursalId
                       ? sucursalesPorId.get(ubicacion.sucursalId)
                       : "Sin sucursal asignada"}
+                    {ubicacion.sucursalId &&
+                    sucursales.find(
+                      (sucursal) => sucursal.id === ubicacion.sucursalId,
+                    )?.activa === false
+                      ? " · Sucursal inactiva"
+                      : ""}
                   </td>
+                  <td>{ubicacion.activa ? "Activa" : "Inactiva"}</td>
                   <td>
                     <div className={styles.inline}>
-                      {puedeConfigurar && !ubicacion.sucursalId && (
+                      {puedeConfigurar && (
                         <Button
                           variant="outline"
-                          disabled={!sucursales.length}
                           onClick={() =>
                             abrir(ubicacionAction(sucursales, ubicacion))
                           }
                         >
-                          Asignar
+                          Editar
                         </Button>
                       )}
+                      {puedeConfigurar &&
+                        estado(
+                          ubicacion.id,
+                          ubicacion.nombre,
+                          "ubicacion",
+                          ubicacion.activa,
+                        )}
                       {puedeEliminar && (
                         <Button
                           variant="outline"
@@ -420,14 +613,22 @@ export function ConfiguracionAlmacen() {
       {action && (
         <InventarioActionDialog
           action={action}
-          onChange={setAction}
+          onChange={(nueva) => {
+            if (!cambio.isPending) setAction(nueva);
+          }}
           onSubmit={(body) => cambio.mutate(body)}
           pending={cambio.isPending}
           error={cambio.error?.message}
           description={
-            action.body.accion === "SUCURSAL"
-              ? "Configura las alertas y los permisos de operación de esta sucursal."
-              : "Selecciona la sucursal a la que pertenece físicamente la ubicación."
+            action.body.accion === "ESTADO_ALMACEN"
+              ? action.body.activa
+                ? "El registro volverá a estar disponible para nuevas operaciones."
+                : "Se conserva el historial. Las sucursales y bodegas inactivas no se utilizan en nuevas recepciones ni ventas. Para desactivar una ciudad, desactiva o reasigna primero sus sucursales."
+              : action.body.accion === "UBICACION_GEOGRAFICA"
+                ? "Selecciona todas las sucursales de esta ciudad o zona. Las sucursales elegidas se asignarán a esta ubicación geográfica."
+                : action.body.accion === "SUCURSAL"
+                  ? "Configura las alertas y los permisos de operación de esta sucursal."
+                  : "Edita el nombre y tipo de la bodega o vitrina. Sus existencias conservan la sucursal propietaria."
           }
         />
       )}

@@ -4,6 +4,7 @@ import { PackageCheck, Plus, Send, Trash2, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import g from "@/components/gestion.module.css";
 import { Modal } from "@/components/ui/modal";
 import { clp, enviar } from "@/lib/client-api";
@@ -184,7 +185,10 @@ export function Compras({
     <section className="pos-shell">
       <header className="pos-header">
         <div>
-          <h1>Compras</h1>
+          <h1>
+            Compras
+            <AyudaModulo modulo="compras" />
+          </h1>
           <span>
             Órdenes a proveedores y recepción de medicamentos por lote. Lo
             aceptado entra al stock FEFO; lo rechazado queda para devolución.
