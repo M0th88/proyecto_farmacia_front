@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { connection } from "next/server";
+import { AdjuntosProtegidos } from "@/components/adjuntos-protegidos";
 import buttons from "@/components/ui/ui.module.css";
 import { requirePharmacySection } from "@/lib/auth/pharmacy-permissions";
 import {
@@ -284,6 +285,14 @@ export default async function CadenaDeFrioPage({
                     farmacia={farmacia}
                     accion="DECISION"
                     incidenteId={i.id}
+                  />
+                )}
+                {canOperate(user, "adjuntos_protegidos") && (
+                  <AdjuntosProtegidos
+                    farmacia={farmacia}
+                    tipo="INCIDENTE_FRIO"
+                    entidadId={i.id}
+                    puedeSubir={puedeResolver}
                   />
                 )}
               </details>

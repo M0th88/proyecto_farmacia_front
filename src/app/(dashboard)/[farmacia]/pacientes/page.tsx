@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { registrarEvento } from "@/lib/auditoria/eventos";
 import {
   type PharmacyParams,
   resolvePharmacy,
@@ -47,8 +48,15 @@ export default async function PacientesPage({
       select: { id: true, nombre: true },
     }),
   ]);
+  await registrarEvento(db, pharmacy, user.id, {
+    accion: "CONSULTAR",
+    entidad: "PACIENTE",
+    motivo: "LISTADO",
+    datos: { cantidad: pacientes.length },
+  });
   return (
     <Pacientes
+      puedeAdjuntar={canOperate(user, "adjuntos_protegidos")}
       busqueda={q}
       programas={programas}
       pacientes={pacientes.map((p) => ({

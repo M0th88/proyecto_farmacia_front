@@ -1,6 +1,7 @@
 import "server-only";
 import type { z } from "zod";
 import { Prisma } from "@/generated/privada/client";
+import { registrarEvento } from "@/lib/auditoria/eventos";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import type { RecetaPos } from "@/lib/types/recetas";
 import {
@@ -94,6 +95,13 @@ export async function revisarReceta(input: Revision, usuarioId: number) {
           },
           select: { id: true },
         });
+        await registrarEvento(tx, "privada", usuarioId, {
+          accion: "DECIDIR",
+          entidad: "RECETA",
+          entidadId: rechazo.id,
+          sucursalId,
+          motivo: "RECHAZO",
+        });
         return { resultado: "RECHAZADA" as const, id: rechazo.id };
       }
 
@@ -173,6 +181,13 @@ export async function revisarReceta(input: Revision, usuarioId: number) {
           lineas: { create: prescritas },
         },
         include: includeLineas,
+      });
+      await registrarEvento(tx, "privada", usuarioId, {
+        accion: "DECIDIR",
+        entidad: "RECETA",
+        entidadId: creada.id,
+        sucursalId,
+        motivo: "APROBACION",
       });
       return { resultado: "APROBADA" as const, receta: paraPos(creada) };
     },

@@ -5,6 +5,7 @@ export const operationalPermissions = [
   { key: "ventas_anular", label: "Anular ventas" },
   { key: "devoluciones", label: "Registrar devoluciones" },
   { key: "recetas_validar", label: "Revisar recetas en el POS" },
+  { key: "adjuntos_protegidos", label: "Acceder a adjuntos protegidos" },
   {
     key: "controlados_firmar",
     label: "Firmar y ajustar el libro de controlados (Químico Farmacéutico)",
@@ -35,6 +36,11 @@ export const PRIVATE_SECTIONS = [
     href: "/libro-controlados",
   },
   { key: "ventas", label: "Historial", href: "/historial-y-reportes" },
+  {
+    key: "auditoria_accesos",
+    label: "Auditoría de accesos",
+    href: "/auditoria-de-accesos",
+  },
   {
     key: "indicadores",
     label: "Reportes",
@@ -106,6 +112,7 @@ const sectionPermissions = {
   "/convenios": ["convenios"],
   "/libro-controlados": ["controlados", "controlados_firmar"],
   "/auditoria-fefo": ["indicadores"],
+  "/auditoria-de-accesos": ["auditoria_accesos"],
   "/inventario-historico": ["indicadores"],
   "/usuarios": ["usuarios"],
   "/roles": ["roles"],

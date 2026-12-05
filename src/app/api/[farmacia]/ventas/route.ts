@@ -1,3 +1,4 @@
+import { registrarEvento } from "@/lib/auditoria/eventos";
 import { pharmacyRoute } from "@/lib/auth/pharmacy-route";
 import { getPharmacyUser } from "@/lib/auth/session";
 import { roleHasPermission } from "@/lib/private/permissions";
@@ -26,6 +27,12 @@ export const GET = pharmacyRoute(async (_request, pharmacy, db) => {
         },
       },
     });
+    await registrarEvento(db, pharmacy, user.id, {
+      accion: "CONSULTAR",
+      entidad: "VENTA",
+      motivo: "HISTORIAL",
+      datos: { cantidad: ventas.length },
+    });
     return Response.json(
       ventas.map((v) => ({
         id: v.id,
@@ -42,8 +49,8 @@ export const GET = pharmacyRoute(async (_request, pharmacy, db) => {
       })),
       { headers: { "Cache-Control": "no-store" } },
     );
-  } catch (error) {
-    console.error("Historial asistencial:", error);
+  } catch {
+    console.error("Error al consultar el historial asistencial");
     return Response.json(
       { error: "No se pudo cargar el historial." },
       { status: 503 },

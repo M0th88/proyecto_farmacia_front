@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { registrarEvento } from "@/lib/auditoria/eventos";
+import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { canOperate } from "@/lib/fefo";
 import { currentPrivateUser } from "@/lib/private/auth";
 import {
@@ -45,17 +47,26 @@ export async function GET(request: Request) {
     requireBranch(branchScope(user), sucursalId);
     const reportes = await reportesSimulacion(sucursalId, rango);
     const archivo = await reportesXlsx(reportes);
+    await registrarEvento(prismaPrivada, "privada", user.id, {
+      accion: "EXPORTAR",
+      entidad: "REPORTE",
+      entidadId: "simulacion-scep",
+      sucursalId,
+      motivo: "EXPORTACION",
+      datos: { formato: "xlsx" },
+    });
     return new Response(new Uint8Array(archivo), {
       headers: {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": `attachment; filename="simulacion-scep-${sucursalId}-${desde}_${hasta}.xlsx"`,
         "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch (error) {
     if (error instanceof BranchAccessError) return error.toResponse();
-    console.error("Simulación SCEP:", error);
+    console.error("Error al generar la simulación SCEP");
     return Response.json(
       { error: "No se pudo generar la simulación." },
       { status: 500 },

@@ -4,6 +4,13 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  logging: {
+    incomingRequests: {
+      ignore: [
+        /\/(?:pacientes|recetas|dispensacion|adjuntos|historial-y-reportes|reportes|libro-controlados|admin)(?:[/?]|$)/,
+      ],
+    },
+  },
   async redirects() {
     const redirects = [
       {

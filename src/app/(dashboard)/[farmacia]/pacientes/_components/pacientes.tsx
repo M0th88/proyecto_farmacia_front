@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
+import { AdjuntosProtegidos } from "@/components/adjuntos-protegidos";
 import { Modal } from "@/components/ui/modal";
 import { formatRut } from "@/lib/user-input";
 import {
@@ -41,10 +42,12 @@ export function Pacientes({
   pacientes,
   programas,
   busqueda,
+  puedeAdjuntar,
 }: {
   pacientes: Paciente[];
   programas: { id: number; nombre: string }[];
   busqueda: string;
+  puedeAdjuntar: boolean;
 }) {
   const router = useRouter();
   const id = useId();
@@ -207,6 +210,14 @@ export function Pacientes({
                         Dispensar
                       </Link>
                     </span>
+                    {puedeAdjuntar && (
+                      <AdjuntosProtegidos
+                        farmacia="asistencial"
+                        tipo="FICHA_CLINICA"
+                        entidadId={p.id}
+                        puedeSubir
+                      />
+                    )}
                   </td>
                 </tr>
               ))}

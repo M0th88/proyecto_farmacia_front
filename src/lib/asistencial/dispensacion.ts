@@ -1,5 +1,6 @@
 import "server-only";
 import { Prisma } from "@/generated/asistencial/client";
+import { registrarEvento } from "@/lib/auditoria/eventos";
 import { prismaAsistencial as db } from "@/lib/db/prisma-asistencial";
 import { registrarRecepcionFrio } from "@/lib/inventario/cadena-de-frio";
 import { fechaVencimientoAsistencial } from "@/lib/private/stock-dates";
@@ -396,6 +397,12 @@ function registrarDispensacion(input: DispensacionInput, usuarioId: number) {
           loteId: d.loteId,
           motivo: `Dispensación #${dispensacion.id} · ${inscripcion.programa.nombre}`,
         })),
+      });
+      await registrarEvento(tx, "asistencial", usuarioId, {
+        accion: "DECIDIR",
+        entidad: "DISPENSACION",
+        entidadId: dispensacion.id,
+        motivo: "ENTREGA",
       });
       return dispensacion;
     },

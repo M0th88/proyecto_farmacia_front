@@ -24,7 +24,7 @@ export async function POST(request: Request) {
         { error: "Otro usuario modificó los datos. Intenta nuevamente." },
         { status: 409 },
       );
-    console.error("Dispensación:", e);
+    console.error("Error al registrar la dispensación");
     return Response.json(
       { error: "No se pudo registrar la entrega." },
       { status: 500 },

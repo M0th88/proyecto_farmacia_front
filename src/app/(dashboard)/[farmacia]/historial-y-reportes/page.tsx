@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { registrarEvento } from "@/lib/auditoria/eventos";
 import { requirePharmacySection } from "@/lib/auth/pharmacy-permissions";
 import {
   type PharmacyParams,
@@ -57,6 +58,13 @@ export default async function HistorialYReportesPage({
       ? getRecentOperations(busqueda, pharmacy, sucursalId)
       : null,
   ]);
+  if (operacionesRecientes)
+    await registrarEvento(db, pharmacy, user.id, {
+      accion: "CONSULTAR",
+      entidad: "VENTA",
+      sucursalId,
+      motivo: "HISTORIAL",
+    });
   const hoy = diaChile(ahora);
   const dias = Array.from({ length: 14 }, (_, i) => {
     const clave = panelDay(hoy, i - 13);

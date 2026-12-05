@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Prisma } from "@/generated/privada/client";
+import { registrarEvento } from "@/lib/auditoria/eventos";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { canOperate } from "@/lib/fefo";
 import { currentPrivateUser } from "@/lib/private/auth";
@@ -32,6 +33,13 @@ export async function GET() {
         },
       },
     });
+    await registrarEvento(prismaPrivada, "privada", user.id, {
+      accion: "CONSULTAR",
+      entidad: "VENTA",
+      sucursalId,
+      motivo: "HISTORIAL",
+      datos: { cantidad: ventas.length },
+    });
     return Response.json(
       ventas.map((v) => ({
         id: v.id,
@@ -57,7 +65,7 @@ export async function GET() {
     );
   } catch (error) {
     if (error instanceof BranchAccessError) return error.toResponse();
-    console.error("Historial privado:", error);
+    console.error("Error al consultar el historial privado");
     return Response.json(
       { error: "No se pudo cargar el historial." },
       { status: 503 },
@@ -133,16 +141,29 @@ export async function PATCH(request: Request) {
   const sucursalId = branchScope(user);
   if (sucursalId === 0)
     return new BranchAccessError(branchAssignmentMessage).toResponse();
-  const result = await prismaPrivada.venta.updateMany({
-    where: { id: parsed.data.id, estado: "CONFIRMADA", sucursalId },
-    data: {
-      estado: "ANULADA",
-      anuladaPor: user.id,
-      anuladaEn: new Date(),
-      motivoAnulacion: parsed.data.motivo,
-    },
+  const result = await prismaPrivada.$transaction(async (tx) => {
+    const actualizadas = await tx.venta.updateManyAndReturn({
+      where: { id: parsed.data.id, estado: "CONFIRMADA", sucursalId },
+      data: {
+        estado: "ANULADA",
+        anuladaPor: user.id,
+        anuladaEn: new Date(),
+        motivoAnulacion: parsed.data.motivo,
+      },
+      select: { id: true, sucursalId: true },
+    });
+    const [venta] = actualizadas;
+    if (venta)
+      await registrarEvento(tx, "privada", user.id, {
+        accion: "DECIDIR",
+        entidad: "VENTA",
+        entidadId: venta.id,
+        sucursalId: venta.sucursalId,
+        motivo: "ANULACION",
+      });
+    return actualizadas.length;
   });
-  return result.count === 1
+  return result === 1
     ? Response.json({
         success: true,
         mensaje: "Venta anulada. No se reincorporaron unidades al inventario.",

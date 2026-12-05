@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Prisma } from "@/generated/privada/client";
+import { registrarEvento } from "@/lib/auditoria/eventos";
 import {
   confirmDeletion,
   deleteRecordSchema,
@@ -591,17 +592,17 @@ export async function PATCH(request: Request) {
             },
           });
         } else if (input.accion === "RECHAZAR") {
-          if (sucursalId !== undefined) {
-            const review = await tx.revisionInventario.findUnique({
-              where: { id: input.revisionId },
-            });
-            const location =
-              review &&
-              (await tx.ubicacionInventario.findUnique({
-                where: { id: review.ubicacionId },
-              }));
-            requireBranch(sucursalId, location?.sucursalId ?? null);
-          }
+          const review = await tx.revisionInventario.findUnique({
+            where: { id: input.revisionId },
+            select: { ubicacionId: true },
+          });
+          const location =
+            review &&
+            (await tx.ubicacionInventario.findUnique({
+              where: { id: review.ubicacionId },
+              select: { sucursalId: true },
+            }));
+          requireBranch(sucursalId, location?.sucursalId ?? null);
           const changed = await tx.revisionInventario.updateMany({
             where: { id: input.revisionId, estado: "PENDIENTE" },
             data: {
@@ -613,6 +614,13 @@ export async function PATCH(request: Request) {
           });
           if (changed.count !== 1)
             throw new Error("La revisión ya fue resuelta.");
+          await registrarEvento(tx, "privada", user.id, {
+            accion: "DECIDIR",
+            entidad: "REVISION_INVENTARIO",
+            entidadId: input.revisionId,
+            sucursalId: location?.sucursalId,
+            motivo: "RECHAZO",
+          });
         } else if (input.accion === "APROBAR") {
           const review = await tx.revisionInventario.findUnique({
             where: { id: input.revisionId },
@@ -715,6 +723,13 @@ export async function PATCH(request: Request) {
               resolucion: input.motivo,
               stockDestinoId: saved.id,
             },
+          });
+          await registrarEvento(tx, "privada", user.id, {
+            accion: "DECIDIR",
+            entidad: "REVISION_INVENTARIO",
+            entidadId: review.id,
+            sucursalId: location.sucursalId,
+            motivo: "APROBACION",
           });
           await registrarMovimientoStock(
             tx,

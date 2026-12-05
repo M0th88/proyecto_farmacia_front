@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
+import { AdjuntosProtegidos } from "@/components/adjuntos-protegidos";
+import { registrarEvento } from "@/lib/auditoria/eventos";
 import { requirePharmacySection } from "@/lib/auth/pharmacy-permissions";
 import {
   type PharmacyParams,
@@ -110,6 +112,17 @@ export default async function RecetasPage({
         })
       : [],
   ]);
+  await registrarEvento(prismaPrivada, pharmacy, user.id, {
+    accion: "CONSULTAR",
+    entidad: "RECETA",
+    sucursalId,
+    motivo: "LISTADO",
+    datos: { cantidad: recetas.length + rechazos.length },
+  });
+  const puedeVerAdjuntos = roleHasPermission(user.rol, "adjuntos_protegidos");
+  const puedeAdjuntar =
+    roleHasPermission(user.rol, "pos") &&
+    roleHasPermission(user.rol, "recetas_validar");
   const total = (t: string) => conteo.find((c) => c.tipo === t)?._count ?? 0;
   const hoy = hoyChile();
 
@@ -202,6 +215,14 @@ export default async function RecetasPage({
                         <small>Registro histórico</small>
                       )}
                       {r.observaciones && <small>{r.observaciones}</small>}
+                      {puedeVerAdjuntos && (
+                        <AdjuntosProtegidos
+                          farmacia={pharmacy}
+                          tipo="RECETA"
+                          entidadId={r.id}
+                          puedeSubir={puedeAdjuntar}
+                        />
+                      )}
                     </td>
                     <td>
                       {r.pacienteNombre}

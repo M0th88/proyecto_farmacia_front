@@ -22,6 +22,10 @@ export type GrupoPermisos = {
 };
 
 const DESCRIPCION: Record<string, string> = {
+  auditoria_accesos:
+    "Consultar quién accedió a datos sensibles y realizó cambios auditados.",
+  adjuntos_protegidos:
+    "Acceder a documentos de los registros autorizados para el rol.",
   inicio: "Ver el panel con ventas, inventario y alertas.",
   indicadores: "Consultar reportes y exportarlos a PDF o Excel.",
   ventas: "Revisar el historial de ventas y sus documentos.",
@@ -46,6 +50,8 @@ const DESCRIPCION: Record<string, string> = {
 };
 
 const SENSIBLES = new Set([
+  "auditoria_accesos",
+  "adjuntos_protegidos",
   "recetas_validar",
   "ventas_anular",
   "inventario_liberar",
@@ -58,6 +64,11 @@ const ESTRUCTURA: { id: string; titulo: string; claves: string[] }[] = [
     id: "general",
     titulo: "General",
     claves: ["inicio", "indicadores", "ventas"],
+  },
+  {
+    id: "proteccion",
+    titulo: "Auditoría y documentos",
+    claves: ["auditoria_accesos", "adjuntos_protegidos"],
   },
   {
     id: "venta",

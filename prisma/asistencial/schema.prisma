@@ -19,6 +19,43 @@ enum TipoMovimientoStock {
   TRASPASO
 }
 
+model EventoAuditoria {
+  id              Int      @id @default(autoincrement())
+  establecimiento String
+  sucursalId       Int?
+  actorId          Int
+  accion           String
+  entidad          String
+  entidadId        String?
+  resultado        String
+  motivo           String
+  correlacion      String   @db.Uuid
+  datos            Json?
+  creadoEn         DateTime @default(now())
+  revisarDesde     DateTime
+
+  @@index([sucursalId, id])
+  @@index([entidad, entidadId, id])
+  @@index([correlacion])
+  @@index([revisarDesde])
+}
+
+model AdjuntoPrivado {
+  id            String   @id @default(uuid()) @db.Uuid
+  tipo          String
+  entidadId     Int
+  sucursalId    Int?
+  mime          String
+  tamano        Int
+  contenido     Bytes
+  creadoPor     Int
+  creadoEn      DateTime @default(now())
+  revisarDesde  DateTime
+
+  @@index([tipo, entidadId, creadoEn])
+  @@index([revisarDesde])
+}
+
 model Rol {
   id          Int      @id @default(autoincrement())
   nombre      String   @unique

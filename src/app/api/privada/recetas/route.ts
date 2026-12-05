@@ -1,4 +1,6 @@
 import { Prisma } from "@/generated/privada/client";
+import { registrarEvento } from "@/lib/auditoria/eventos";
+import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { currentPrivateUser } from "@/lib/private/auth";
 import {
   BranchAccessError,
@@ -56,6 +58,14 @@ export async function GET(request: Request) {
     const { id, sucursalId, pacienteRut } = parsed.data;
     requireBranch(branchScope(user), sucursalId);
     const receta = await consultarRecetaPos(id, sucursalId, pacienteRut);
+    await registrarEvento(prismaPrivada, "privada", user.id, {
+      accion: "CONSULTAR",
+      entidad: "RECETA",
+      entidadId: receta?.id,
+      sucursalId,
+      motivo: "FICHA",
+      resultado: receta ? "PERMITIDO" : "NO_ENCONTRADO",
+    });
     return receta
       ? Response.json(receta, { headers })
       : responder(
