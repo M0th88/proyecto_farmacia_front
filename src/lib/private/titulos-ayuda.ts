@@ -4,6 +4,8 @@ export const titulosAyuda = {
   "generador-de-etiquetas": "Generador de etiquetas",
   "otros-productos": "Otros Productos",
   "sucursales-y-ubicaciones": "Sucursales y Ubicaciones",
+  "cadena-de-frio": "Cadena de frío",
+  "devoluciones-de-clientes": "Devoluciones de clientes",
   "cuarentena-sanitaria": "Cuarentena Sanitaria",
   "cuarentena-transitoria": "Cuarentena Transitoria",
   "segregar-productos": "Segregar Productos",

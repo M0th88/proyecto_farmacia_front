@@ -1,6 +1,7 @@
 import "server-only";
 import type { z } from "zod";
 import { Prisma } from "@/generated/privada/client";
+import { isTransactionConflict } from "@/lib/db/transaction-conflict";
 import { canOperate } from "@/lib/fefo";
 import { CadenaFrioError } from "@/lib/inventario/cadena-de-frio";
 import { AbastecimientoError } from "@/lib/private/abastecimiento";
@@ -41,6 +42,14 @@ export function ruta<S extends z.ZodType>(
     try {
       return await handler(parsed.data, user, request);
     } catch (e) {
+      if (isTransactionConflict(e))
+        return Response.json(
+          {
+            error:
+              "Otro usuario modificó los datos. Revisa el estado de la operación y reintenta.",
+          },
+          { status: 409 },
+        );
       if (e instanceof BranchAccessError) return e.toResponse();
       if (
         e instanceof AbastecimientoError ||

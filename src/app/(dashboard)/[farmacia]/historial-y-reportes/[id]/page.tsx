@@ -115,7 +115,13 @@ export default async function DocumentoVentaPage({
         <header className={styles.title}>
           <div>
             <p>{pharmacies[pharmacy].name}</p>
-            <h2>{tipo ? `${tipo} · Vista previa` : "Comprobante interno"}</h2>
+            <h2>
+              {pharmacy === "privada"
+                ? "Comprobante interno de venta"
+                : tipo
+                  ? `${tipo} · Vista previa`
+                  : "Comprobante interno"}
+            </h2>
           </div>
           <div>
             <strong>Venta #{venta.id}</strong>
@@ -126,9 +132,11 @@ export default async function DocumentoVentaPage({
         </header>
         <p className={styles.notice}>
           Documento sin validez tributaria.{" "}
-          {tipo
-            ? "La emisión electrónica ante el SII está pendiente."
-            : "Esta venta no tiene un tipo de documento registrado."}
+          {pharmacy === "privada"
+            ? "Este sistema registra comprobantes internos; no emite documentos tributarios electrónicos."
+            : tipo
+              ? "La emisión electrónica ante el SII está pendiente."
+              : "Esta venta no tiene un tipo de documento registrado."}
         </p>
         {facturacion && (
           <section>
@@ -226,7 +234,9 @@ export default async function DocumentoVentaPage({
           )}
         </dl>
       </article>
-      {puedeVerHistorial && <OperacionesDeVenta lineas={lineas} />}
+      {pharmacy === "privada" && puedeVerHistorial && (
+        <OperacionesDeVenta ventaId={venta.id} />
+      )}
     </section>
   );
 }

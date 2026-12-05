@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "test:privada": "node scripts/test-privada.mjs",
+    "test:privada:integral": "node scripts/test-privada.mjs --integral",
     "predev": "npm run prisma:generate",
     "dev": "next dev",
     "prebuild": "npm run prisma:generate",

@@ -6,6 +6,12 @@ import { etiquetasLibro, tipoDelta } from "@/lib/types/controlados";
 import { calcularTotales } from "@/lib/validation/punto-de-venta";
 
 export const TIPOS_REPORTE = {
+  devoluciones: {
+    titulo: "Devoluciones de clientes",
+    permisos: ["ventas", "devoluciones", "indicadores"],
+    usaFechas: true,
+    soloPrivada: true,
+  },
   ventas: {
     titulo: "Ventas",
     permisos: ["ventas", "indicadores"],
@@ -129,7 +135,11 @@ async function reporteVentas(
 ): Promise<Omit<Reporte, "titulo" | "subtitulo">> {
   const scope = sucursalId === undefined ? {} : { sucursalId };
   const ventas = await db.venta.findMany({
-    where: { creadaEn: { gte, lt }, ...scope },
+    where: {
+      creadaEn: { gte, lt },
+      ...scope,
+      ...(farmacia === "privada" && { estado: "CONFIRMADA" }),
+    },
     orderBy: { creadaEn: "asc" },
     select: {
       id: true,
@@ -182,6 +192,62 @@ async function reporteVentas(
       total,
     };
   });
+  if (farmacia === "privada") {
+    const devoluciones = await prismaPrivada.devolucionCliente.groupBy({
+      by: ["ventaId"],
+      where: { ventaId: { in: ventas.map((v) => v.id) }, creadoEn: { lt } },
+      _sum: { monto: true },
+    });
+    const porVenta = new Map(
+      devoluciones.map((d) => [d.ventaId, Number(d._sum.monto ?? 0)]),
+    );
+    return {
+      columnas: [
+        { clave: "numero", titulo: "Venta", formato: "entero" },
+        { clave: "fecha", titulo: "Fecha" },
+        { clave: "documento", titulo: "Comprobante interno" },
+        { clave: "pago", titulo: "Medio de pago" },
+        { clave: "subtotal", titulo: "Subtotal", formato: "pesos" },
+        { clave: "descuento", titulo: "Descuento", formato: "pesos" },
+        { clave: "convenio", titulo: "Convenio" },
+        { clave: "neto", titulo: "Neto", formato: "pesos" },
+        { clave: "iva", titulo: "IVA", formato: "pesos" },
+        { clave: "total", titulo: "Total venta", formato: "pesos" },
+        {
+          clave: "reembolsado",
+          titulo: "Reembolsado al cierre",
+          formato: "pesos",
+        },
+        {
+          clave: "cobrado",
+          titulo: "Neto cobrado al cierre",
+          formato: "pesos",
+        },
+      ],
+      filas: filas.map((f) => ({
+        ...f,
+        documento:
+          f.documento === "Factura" ? "Con datos del cliente" : "Simple",
+        reembolsado: porVenta.get(f.numero) ?? 0,
+        cobrado:
+          Math.round((f.total - (porVenta.get(f.numero) ?? 0)) * 100) / 100,
+      })),
+      totales: {
+        numero: `${filas.length} ventas confirmadas`,
+        total: filas.reduce((n, f) => n + f.total, 0),
+        reembolsado: devoluciones.reduce(
+          (n, d) => n + Number(d._sum.monto ?? 0),
+          0,
+        ),
+        cobrado:
+          Math.round(
+            (filas.reduce((n, f) => n + f.total, 0) -
+              devoluciones.reduce((n, d) => n + Number(d._sum.monto ?? 0), 0)) *
+              100,
+          ) / 100,
+      },
+    };
+  }
   const suma = (k: keyof (typeof filas)[number]) =>
     filas.reduce((n, f) => n + Number(f[k]), 0);
   return {
@@ -217,11 +283,13 @@ async function reporteVentas(
 
 async function reporteProductos(
   db: PharmacyDb,
+  farmacia: string,
   gte: Date,
   lt: Date,
   sucursalId?: number,
 ): Promise<Omit<Reporte, "titulo" | "subtitulo">> {
   const venta = {
+    ...(farmacia === "privada" && { estado: "CONFIRMADA" }),
     creadaEn: { gte, lt },
     ...(sucursalId !== undefined && { sucursalId }),
   };
@@ -572,21 +640,69 @@ export async function generarReporte(
 ): Promise<Reporte> {
   const { titulo, usaFechas } = TIPOS_REPORTE[tipo];
   const datos =
-    tipo === "ventas"
-      ? await reporteVentas(db, farmacia, rango.gte, rango.lt, sucursalId)
-      : tipo === "productos"
-        ? await reporteProductos(db, rango.gte, rango.lt, sucursalId)
-        : tipo === "inventario"
-          ? await reporteInventario(db, sucursalId)
-          : tipo === "recetas"
-            ? await reporteRecetas(rango.gte, rango.lt, sucursalId)
-            : tipo === "libro"
-              ? await reporteLibro(rango.gte, rango.lt, sucursalId)
-              : await reporteCategorias(db, sucursalId);
+    tipo === "devoluciones"
+      ? await reporteDevoluciones(rango.gte, rango.lt, sucursalId)
+      : tipo === "ventas"
+        ? await reporteVentas(db, farmacia, rango.gte, rango.lt, sucursalId)
+        : tipo === "productos"
+          ? await reporteProductos(
+              db,
+              farmacia,
+              rango.gte,
+              rango.lt,
+              sucursalId,
+            )
+          : tipo === "inventario"
+            ? await reporteInventario(db, sucursalId)
+            : tipo === "recetas"
+              ? await reporteRecetas(rango.gte, rango.lt, sucursalId)
+              : tipo === "libro"
+                ? await reporteLibro(rango.gte, rango.lt, sucursalId)
+                : await reporteCategorias(db, sucursalId);
   const nombreFarmacia =
     farmacia === "asistencial" ? "Farmacia Asistencial" : "Farmacia Privada";
   const periodo = usaFechas
     ? `Período ${rango.desde} a ${rango.hasta}`
     : `Existencias al ${fechaHoraChile(new Date())}`;
   return { titulo, subtitulo: `${nombreFarmacia} · ${periodo}`, ...datos };
+}
+
+async function reporteDevoluciones(
+  gte: Date,
+  lt: Date,
+  sucursalId?: number,
+): Promise<Omit<Reporte, "titulo" | "subtitulo">> {
+  const devoluciones = await prismaPrivada.devolucionCliente.findMany({
+    where: { creadoEn: { gte, lt }, venta: { sucursalId } },
+    orderBy: { id: "asc" },
+    include: { detalles: true },
+  });
+  return {
+    columnas: [
+      { clave: "id", titulo: "Devolución", formato: "entero" },
+      { clave: "venta", titulo: "Venta", formato: "entero" },
+      { clave: "fecha", titulo: "Fecha" },
+      { clave: "usuario", titulo: "Operador", formato: "entero" },
+      { clave: "unidades", titulo: "Unidades", formato: "entero" },
+      { clave: "medio", titulo: "Medio de reembolso" },
+      { clave: "referencia", titulo: "Referencia" },
+      { clave: "motivo", titulo: "Motivo" },
+      { clave: "monto", titulo: "Reembolsado", formato: "pesos" },
+    ],
+    filas: devoluciones.map((d) => ({
+      id: d.id,
+      venta: d.ventaId,
+      fecha: fechaHoraChile(d.creadoEn),
+      usuario: d.usuarioId,
+      unidades: d.detalles.reduce((n, l) => n + l.cantidad, 0),
+      medio: METODO[d.metodoPago],
+      referencia: d.referencia,
+      motivo: d.motivo,
+      monto: Number(d.monto),
+    })),
+    totales: {
+      id: `${devoluciones.length} devoluciones`,
+      monto: devoluciones.reduce((n, d) => n + Number(d.monto), 0),
+    },
+  };
 }

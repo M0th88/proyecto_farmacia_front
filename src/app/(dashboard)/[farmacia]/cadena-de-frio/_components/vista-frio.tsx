@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { Skeleton } from "@/components/ui/skeleton";
 import styles from "./cadena-de-frio.module.css";
 
@@ -24,7 +25,10 @@ export function CabeceraFrio() {
   return (
     <header className="pos-header">
       <div>
-        <h1>Cadena de frío</h1>
+        <h1>
+          Cadena de frío
+          <AyudaModulo modulo="cadena-de-frio" />
+        </h1>
         <span>
           Registra temperaturas de la simulación y revisa las existencias en
           cuarentena.

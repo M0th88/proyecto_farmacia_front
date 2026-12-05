@@ -91,6 +91,7 @@ const sectionPermissions = {
   "/retiro-de-mercado": ["inventario"],
   "/productos-rechazados": ["inventario"],
   "/devoluciones-a-proveedor": ["inventario"],
+  "/devoluciones-de-clientes": ["ventas", "devoluciones"],
   "/proveedores": ["proveedores"],
   "/compras": ["compras"],
   "/caja-del-dia": ["caja"],

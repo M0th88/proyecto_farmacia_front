@@ -426,7 +426,9 @@ export async function registrosLibro(opciones: {
   const registros = await prismaPrivada.registroControlado.findMany({
     where: {
       sucursalId: opciones.sucursalId,
-      creadoEn: opciones.periodo,
+      creadoEn: opciones.periodo
+        ? { gte: opciones.periodo.gte, lt: opciones.periodo.lt }
+        : undefined,
       medicamentoId: opciones.medicamentoId,
       firmadoEn: opciones.soloPendientes ? null : undefined,
     },

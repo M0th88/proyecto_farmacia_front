@@ -8,6 +8,74 @@ type AyudaModulo = {
 };
 
 export const ayudaModulos = {
+  "devoluciones-de-clientes": {
+    titulo: "Devoluciones de clientes",
+    descripcion:
+      "Registra devoluciones parciales o totales vinculadas a una venta de Farmacia Privada y conserva el respaldo del reembolso.",
+    pasos: [
+      "Busca el número de venta o abre esta sección desde su comprobante en Historial y Reportes.",
+      "Indica las unidades recibidas de cada producto y lote. No puedes superar las unidades vendidas menos las devoluciones anteriores.",
+      "Selecciona una ubicación de la misma sucursal para la revisión física, indica el motivo y el medio de reembolso.",
+      "Comprueba el importe calculado con el descuento de la venta, completa la referencia y confirma la recepción y el reembolso.",
+      "Consulta el historial y continúa la evaluación de los productos en Auditoría FEFO.",
+    ],
+    detalles: [
+      {
+        titulo: "Stock y recetas",
+        texto:
+          "Los productos recibidos quedan pendientes de revisión, fuera del stock disponible. La devolución no restaura automáticamente el saldo de recetas ni altera el libro de controlados; los movimientos posteriores se registran durante la revisión autorizada.",
+      },
+      {
+        titulo: "Reembolso y caja",
+        texto:
+          "En efectivo necesitas permiso de caja, un turno abierto y fondos suficientes: el sistema registra un egreso. Para tarjetas o transferencia, realiza la reversa fuera del sistema y registra la referencia correspondiente.",
+      },
+      {
+        titulo: "Reintentos y anulaciones",
+        texto:
+          "Si falla la conexión, reintenta sin cambiar los datos para no duplicar el registro. No se reembolsa una venta anulada ni se anula una venta que ya tiene una devolución con reembolso.",
+      },
+      {
+        titulo: "Comprobantes internos",
+        texto:
+          "Los comprobantes y referencias son internos. No se emiten documentos tributarios ni se realizan operaciones bancarias desde esta sección.",
+      },
+    ],
+  },
+  "cadena-de-frio": {
+    titulo: "Cadena de frío",
+    descripcion:
+      "Registra las temperaturas de equipos y productos refrigerados en la simulación, revisa incidentes y controla las unidades en cuarentena.",
+    pasos: [
+      "Usa Registrar equipo para asociar un equipo a una ubicación de inventario e indicar su nombre y límites mínimo y máximo de temperatura.",
+      "Si eres administrador, usa Configurar fármaco refrigerado para definir el rango de conservación de cada presentación y su referencia de respaldo.",
+      "En el equipo correspondiente, pulsa Registrar lectura e ingresa las temperaturas mínima y máxima observadas, la fecha y hora y la referencia o comentario disponible.",
+      "Revisa los incidentes y sus unidades afectadas. Si tienes permiso para resolverlos, usa Registrar decisión para mantener la cuarentena, liberar las unidades o confirmar su baja, con motivo y respaldo.",
+      "Consulta el historial de lecturas y de incidentes para revisar las temperaturas registradas, el operador y las decisiones tomadas.",
+    ],
+    detalles: [
+      {
+        titulo: "Rangos de temperatura",
+        texto:
+          "Los valores se expresan en °C. El rango configurado del equipo y las condiciones de conservación del producto son datos distintos. Usa la referencia correspondiente a cada presentación; el sistema no determina sus condiciones de conservación.",
+      },
+      {
+        titulo: "Lecturas e incidentes",
+        texto:
+          "Una lectura fuera del rango aplicable puede abrir un incidente y poner existencias afectadas en cuarentena. También pueden registrarse incidentes durante una recepción o un traspaso de productos refrigerados.",
+      },
+      {
+        titulo: "Cuarentena y decisiones",
+        texto:
+          "Las unidades en cuarentena no están disponibles para vender o dispensar. Registrar una lectura dentro de rango no las libera por sí solo: revisa el incidente y registra la decisión autorizada con su respaldo.",
+      },
+      {
+        titulo: "Ubicaciones y alcance",
+        texto:
+          "Cada equipo se asocia a una ubicación exclusiva. En Farmacia Privada, administra sus bodegas y vitrinas desde Sucursales y Ubicaciones; los datos visibles dependen de tu sucursal y los permisos de tu cuenta.",
+      },
+    ],
+  },
   panel: {
     titulo: "Panel",
     descripcion:

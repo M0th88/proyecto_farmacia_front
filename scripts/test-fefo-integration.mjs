@@ -108,7 +108,15 @@ async function api(path, body, method = "POST", expected = 200) {
     headers: { cookie, "Content-Type": "application/json" },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
-  const data = await response.json();
+  const text = await response.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(
+      `${method} ${path}: HTTP ${response.status}, respuesta no JSON: ${text.slice(0, 300)}`,
+    );
+  }
   if (expected !== null)
     assert.equal(response.status, expected, `${path}: ${JSON.stringify(data)}`);
   return { status: response.status, data };
@@ -527,7 +535,10 @@ try {
       `Page ${path} has a server render error`,
     );
     if (path === "punto-de-venta") {
-      assert.match(html, /Descuento, documento y pago/);
+      assert.ok(
+        html.includes("Venta actual"),
+        "El POS debe mostrar el carrito; los campos de pago están dentro del modal de cobro.",
+      );
       assert.doesNotMatch(html, /Tipo de operación/);
     }
   }
@@ -693,6 +704,43 @@ try {
     [receta.id],
   );
   assert.equal(dispensadas.total, 3);
+  const detalleReceta = await first(
+    'SELECT id FROM "DetalleVenta" WHERE "ventaId"=$1 ORDER BY id LIMIT 1',
+    [primera.data.id],
+  );
+  const stockAntesDevolver = await first(
+    'SELECT sum(cantidad)::int AS total FROM "Stock" WHERE "loteId" IN (SELECT id FROM "Lote" WHERE "medicamentoId"=$1)',
+    [productId],
+  );
+  await api(
+    "devoluciones-clientes",
+    {
+      claveOperacion: randomUUID(),
+      ventaId: primera.data.id,
+      ubicacionId: locationId,
+      motivo: "Devolución de receta sin restaurar saldo",
+      metodoPago: "TRANSFERENCIA",
+      referencia: name,
+      confirmado: true,
+      lineas: [{ detalleVentaId: detalleReceta.id, cantidad: 1 }],
+    },
+    "POST",
+    201,
+  );
+  assert.equal(
+    (await api(`${consulta}&sucursalId=${branchId}`, undefined, "GET")).data
+      .lineas[0].cantidadDispensada,
+    3,
+  );
+  assert.equal(
+    (
+      await first(
+        'SELECT sum(cantidad)::int AS total FROM "Stock" WHERE "loteId" IN (SELECT id FROM "Lote" WHERE "medicamentoId"=$1)',
+        [productId],
+      )
+    ).total,
+    stockAntesDevolver.total,
+  );
   console.log(
     "Recetas: revisión con permisos, folio y alcance, presentación, saldo e idempotencia verificados.",
   );
@@ -713,6 +761,15 @@ try {
     "PASS: FEFO by expiry, receipt tie, split lots, physical confirmation, idempotency, concurrent last unit, expired exclusion/withdrawal audit, pending returns/month-year, cancellation without restock, prescription requirement and unclassified block.",
   );
 } finally {
+  if (userId) {
+    await db.query(
+      'DELETE FROM "DevolucionClienteDetalle" WHERE "devolucionId" IN (SELECT id FROM "DevolucionCliente" WHERE "usuarioId"=$1)',
+      [userId],
+    );
+    await db.query('DELETE FROM "DevolucionCliente" WHERE "usuarioId"=$1', [
+      userId,
+    ]);
+  }
   if (productId) {
     await db.query(
       'DELETE FROM "RevisionInventario" WHERE "medicamentoId"=$1',

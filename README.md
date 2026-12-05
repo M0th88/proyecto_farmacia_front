@@ -241,9 +241,9 @@ No se generan precios, códigos de barras, lotes ni stock. Los cinco medicamento
 
 El POS guarda la venta y las salidas de stock por lote vigente en una misma transacción. Usa precios de catálogo con IVA incluido y desglosa la tasa general del 19 % sobre el importe después del descuento. El efectivo muestra el vuelto. Los demás medios registran la confirmación realizada en el terminal o en la cuenta bancaria.
 
-Selecciona boleta o factura antes de confirmar. Para factura, completa los datos de facturación. Desde la confirmación o el historial se puede abrir la vista previa, imprimirla o guardarla como PDF. El folio tributario y la emisión electrónica quedan pendientes de integración con el SII. Las ventas anteriores conservan su comprobante interno.
+Selecciona comprobante simple o comprobante con datos del cliente antes de confirmar. Desde la confirmación o el historial se puede abrir, imprimir o guardar como PDF. Los comprobantes son internos y sin validez tributaria. La integración con el SII está fuera del alcance del proyecto, no es una funcionalidad pendiente. Se conservan los tipos internos de las ventas anteriores para compatibilidad.
 
-La apertura, los movimientos, el cierre de caja, el directorio de clientes, las anulaciones y las devoluciones tienen controles deshabilitados hasta que se implemente su registro. La consulta de stock usa la sección Stock y lotes existente.
+La apertura, los movimientos y el cierre de caja están disponibles. Las devoluciones de clientes se gestionan en `/privada/devoluciones-de-clientes`, también accesible desde el comprobante de venta. Permiten devoluciones parciales o totales, reembolso con descuento proporcional y recepción física pendiente de revisión. En efectivo generan un egreso en el turno abierto; las reversas bancarias se realizan fuera del sistema y se registra su referencia. Las recetas no recuperan saldo automáticamente. Una venta con reembolso no se puede anular de nuevo.
 
 La base privada requiere las migraciones de FEFO y documentos POS. Aplica `npm run prisma:deploy:privada` y regenera el cliente con `npm run prisma:generate:privada`. El orden de actualización para bases existentes está documentado en [FEFO](docs/FEFO.md).
 

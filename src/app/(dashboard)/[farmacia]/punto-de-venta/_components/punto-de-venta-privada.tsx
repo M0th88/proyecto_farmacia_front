@@ -813,8 +813,10 @@ export function PuntoDeVentaPrivada({
                                 )
                               }
                             >
-                              <option value="BOLETA">Boleta</option>
-                              <option value="FACTURA">Factura</option>
+                              <option value="BOLETA">Comprobante simple</option>
+                              <option value="FACTURA">
+                                Comprobante con datos del cliente
+                              </option>
                             </select>
                           </label>
                         </div>
@@ -853,8 +855,8 @@ export function PuntoDeVentaPrivada({
                           </fieldset>
                         )}
                         <p className="pos-footnote">
-                          La emisión electrónica ante el SII está pendiente.
-                          Puedes imprimir una vista previa al confirmar.
+                          Comprobante interno sin validez tributaria. Puedes
+                          imprimirlo al confirmar la venta.
                         </p>
                       </fieldset>
                       <fieldset className="pos-controles" disabled={bloqueado}>

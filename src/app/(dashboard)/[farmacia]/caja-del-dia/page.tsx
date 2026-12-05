@@ -8,6 +8,7 @@ import {
   resolvePharmacy,
 } from "@/lib/auth/pharmacy-scope";
 import { pharmacyDb } from "@/lib/db/pharmacy-db";
+import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { turnoActual, turnosCerrados } from "@/lib/private/abastecimiento";
 import {
   branchAssignmentMessage,
@@ -57,6 +58,21 @@ export default async function CajaDelDiaPage({ params }: PharmacyParams) {
     cantidad: ventas.filter((v) => v.metodoPago === m).length,
   }));
   const total = sumas.reduce((n, m) => n + m.total, 0);
+  const devolucionesHoy =
+    pharmacy === "privada"
+      ? (
+          await prismaPrivada.devolucionCliente.findMany({
+            where: {
+              venta: { sucursalId },
+              creadoEn: {
+                gte: new Date(ahora.getTime() - 48 * 60 * 60 * 1000),
+              },
+            },
+            select: { creadoEn: true, monto: true },
+          })
+        ).filter((d) => diaChile(d.creadoEn) === hoy)
+      : [];
+  const reembolsado = devolucionesHoy.reduce((n, d) => n + Number(d.monto), 0);
   return (
     <section className="pos-shell">
       <header className="pos-header">
@@ -107,6 +123,26 @@ export default async function CajaDelDiaPage({ params }: PharmacyParams) {
         </div>
       </div>
       <div className="pos-grid">
+        {pharmacy === "privada" && (
+          <section className="pos-panel">
+            <h2>Devoluciones y saldo del día</h2>
+            <p>
+              {devolucionesHoy.length} devoluciones · Reembolsado hoy:{" "}
+              <strong>{pesos(reembolsado)}</strong>
+            </p>
+            <p>
+              Ventas de hoy menos reembolsos de hoy:{" "}
+              <strong>{pesos(total - reembolsado)}</strong>
+            </p>
+            <p>
+              Los reembolsos pueden corresponder a ventas de días anteriores. El
+              efectivo del turno se calcula con sus egresos.
+            </p>
+            <Link href="/privada/devoluciones-de-clientes">
+              Consultar devoluciones de clientes
+            </Link>
+          </section>
+        )}
         <section className="pos-panel">
           <div className="pos-title">
             <div>

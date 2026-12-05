@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Prisma } from "@/generated/privada/client";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
+import { isTransactionConflict } from "@/lib/db/transaction-conflict";
 import { canOperate } from "@/lib/fefo";
 import { currentPrivateUser } from "@/lib/private/auth";
 import {
@@ -84,8 +85,9 @@ export async function POST(request: Request) {
     const sale = await confirmSale(parsed.data, user).catch(
       (error: unknown) => {
         if (
-          error instanceof Prisma.PrismaClientKnownRequestError &&
-          (error.code === "P2002" || error.code === "P2034")
+          isTransactionConflict(error) ||
+          (error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === "P2002")
         ) {
           return confirmSale(parsed.data, user);
         }
@@ -133,22 +135,47 @@ export async function PATCH(request: Request) {
   const sucursalId = branchScope(user);
   if (sucursalId === 0)
     return new BranchAccessError(branchAssignmentMessage).toResponse();
-  const result = await prismaPrivada.venta.updateMany({
-    where: { id: parsed.data.id, estado: "CONFIRMADA", sucursalId },
-    data: {
-      estado: "ANULADA",
-      anuladaPor: user.id,
-      anuladaEn: new Date(),
-      motivoAnulacion: parsed.data.motivo,
-    },
-  });
+  let result: { count: number };
+  try {
+    result = await prismaPrivada.$transaction(
+      (tx) =>
+        tx.venta.updateMany({
+          where: {
+            id: parsed.data.id,
+            estado: "CONFIRMADA",
+            sucursalId,
+            devolucionesCliente: { none: {} },
+          },
+          data: {
+            estado: "ANULADA",
+            anuladaPor: user.id,
+            anuladaEn: new Date(),
+            motivoAnulacion: parsed.data.motivo,
+          },
+        }),
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  } catch (error) {
+    if (isTransactionConflict(error))
+      return Response.json(
+        {
+          error:
+            "La venta está siendo modificada. Revisa sus devoluciones y reintenta.",
+        },
+        { status: 409 },
+      );
+    throw error;
+  }
   return result.count === 1
     ? Response.json({
         success: true,
         mensaje: "Venta anulada. No se reincorporaron unidades al inventario.",
       })
     : Response.json(
-        { error: "La venta no existe o ya fue anulada." },
+        {
+          error:
+            "La venta no existe, ya fue anulada o tiene devoluciones con reembolso.",
+        },
         { status: 409 },
       );
 }

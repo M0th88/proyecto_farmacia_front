@@ -197,8 +197,8 @@ export function OperacionesRecientes({
           <strong>{pesos(total)}</strong>
         </div>
         <p className="pos-footnote">
-          Este resumen no sustituye la conciliación de caja ni los documentos
-          del SII.
+          Este resumen no sustituye la conciliación de caja. Los comprobantes de
+          este sistema son internos.
         </p>
       </aside>
     </div>

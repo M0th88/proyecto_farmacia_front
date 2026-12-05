@@ -141,6 +141,48 @@ const deps = {
   "@/lib/types/controlados": tipos,
 };
 const libro = load("../src/lib/private/controlados.ts", deps);
+const periodoConsulta = {
+  desde: "2026-11-06",
+  hasta: "2026-12-05",
+  gte: new Date("2026-11-06T03:00:00Z"),
+  lt: new Date("2026-12-06T03:00:00Z"),
+};
+const consultasLibro = [];
+const libroConsulta = load("../src/lib/private/controlados.ts", {
+  ...deps,
+  "@/lib/db/prisma-privada": {
+    prismaPrivada: {
+      registroControlado: {
+        findMany: async (consulta) => {
+          const filtro = consulta.where.creadoEn;
+          if (filtro)
+            for (const campo of Object.keys(filtro))
+              assert.ok(
+                ["gte", "lt"].includes(campo),
+                `Filtro inválido: ${campo}`,
+              );
+          consultasLibro.push(consulta);
+          return [];
+        },
+      },
+      usuario: { findMany: async () => [] },
+    },
+  },
+});
+await libroConsulta.registrosLibro({
+  sucursalId: 1,
+  periodo: periodoConsulta,
+  medicamentoId: 2,
+  soloPendientes: true,
+});
+assert.deepEqual(consultasLibro[0].where, {
+  sucursalId: 1,
+  creadoEn: { gte: periodoConsulta.gte, lt: periodoConsulta.lt },
+  medicamentoId: 2,
+  firmadoEn: null,
+});
+await libroConsulta.registrosLibro({ sucursalId: null });
+assert.equal(consultasLibro[1].where.creadoEn, undefined);
 const recepciones = new Map();
 tx.operacionRecepcion = {
   findUnique: async ({ where }) => recepciones.get(where.clave),

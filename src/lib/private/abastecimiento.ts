@@ -322,8 +322,13 @@ export async function alertasRetiro() {
 
 // ------------------------------------------------------------------- Caja
 
-async function ventasEfectivo(usuarioId: number, desde: Date, hasta?: Date) {
-  const r = await db.venta.aggregate({
+async function ventasEfectivo(
+  usuarioId: number,
+  desde: Date,
+  hasta?: Date,
+  cliente: Prisma.TransactionClient = db,
+) {
+  const r = await cliente.venta.aggregate({
     where: {
       usuarioId,
       metodoPago: "EFECTIVO",
@@ -337,13 +342,21 @@ async function ventasEfectivo(usuarioId: number, desde: Date, hasta?: Date) {
 }
 
 /** Turno abierto del usuario con su arqueo en curso, o null. */
-export async function turnoActual(usuarioId: number) {
-  const turno = await db.turnoCaja.findFirst({
+export async function turnoActual(
+  usuarioId: number,
+  cliente: Prisma.TransactionClient = db,
+) {
+  const turno = await cliente.turnoCaja.findFirst({
     where: { usuarioId, cerradoEn: null },
     include: { movimientos: { orderBy: { id: "desc" } } },
   });
   if (!turno) return null;
-  const efectivo = await ventasEfectivo(usuarioId, turno.abiertoEn);
+  const efectivo = await ventasEfectivo(
+    usuarioId,
+    turno.abiertoEn,
+    undefined,
+    cliente,
+  );
   const ingresos = turno.movimientos
     .filter((m) => m.tipo === "INGRESO")
     .reduce((t, m) => t + n(m.monto), 0);
@@ -387,38 +400,42 @@ export async function registrarMovimientoCaja(
   usuarioId: number,
   input: z.infer<typeof movimientoCajaSchema>,
 ) {
-  const turno = await turnoActual(usuarioId);
-  if (!turno) throw new AbastecimientoError("Abre un turno de caja primero.");
-  if (input.tipo === "EGRESO" && input.monto > turno.esperado)
-    throw new AbastecimientoError(
-      "El retiro supera el efectivo que debería haber en la caja.",
-    );
-  return db.movimientoCaja.create({
-    data: { turnoId: turno.id, usuarioId, ...input },
-  });
+  return db.$transaction(async (tx) => {
+    const turno = await turnoActual(usuarioId, tx);
+    if (!turno) throw new AbastecimientoError("Abre un turno de caja primero.");
+    if (input.tipo === "EGRESO" && input.monto > turno.esperado)
+      throw new AbastecimientoError(
+        "El retiro supera el efectivo que debería haber en la caja.",
+      );
+    return tx.movimientoCaja.create({
+      data: { turnoId: turno.id, usuarioId, ...input },
+    });
+  }, serializable);
 }
 
 export async function cerrarTurno(
   usuarioId: number,
   input: z.infer<typeof cierreCajaSchema>,
 ) {
-  const turno = await turnoActual(usuarioId);
-  if (!turno) throw new AbastecimientoError("No tienes un turno abierto.");
-  const cerrado = await db.turnoCaja.update({
-    where: { id: turno.id, cerradoEn: null },
-    data: {
-      cerradoEn: new Date(),
-      montoContado: input.montoContado,
-      montoEsperado: turno.esperado,
-      observaciones: input.observaciones || null,
-    },
-  });
-  return {
-    id: cerrado.id,
-    esperado: turno.esperado,
-    contado: input.montoContado,
-    diferencia: Math.round((input.montoContado - turno.esperado) * 100) / 100,
-  };
+  return db.$transaction(async (tx) => {
+    const turno = await turnoActual(usuarioId, tx);
+    if (!turno) throw new AbastecimientoError("No tienes un turno abierto.");
+    const cerrado = await tx.turnoCaja.update({
+      where: { id: turno.id, cerradoEn: null },
+      data: {
+        cerradoEn: new Date(),
+        montoContado: input.montoContado,
+        montoEsperado: turno.esperado,
+        observaciones: input.observaciones || null,
+      },
+    });
+    return {
+      id: cerrado.id,
+      esperado: turno.esperado,
+      contado: input.montoContado,
+      diferencia: Math.round((input.montoContado - turno.esperado) * 100) / 100,
+    };
+  }, serializable);
 }
 
 export async function turnosCerrados(usuarioId?: number, take = 10) {
