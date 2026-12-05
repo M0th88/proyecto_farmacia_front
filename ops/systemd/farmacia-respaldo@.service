@@ -1,0 +1,16 @@
+[Unit]
+Description=Continuidad PostgreSQL de farmacias (%i)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=farmacia-respaldo
+Group=farmacia-respaldo
+EnvironmentFile=/etc/farmacia/respaldo.env
+WorkingDirectory=/opt/farmacia
+StateDirectory=farmacia-respaldo
+StateDirectoryMode=0700
+UMask=0077
+Environment=BACKUP_DIR=/var/lib/farmacia-respaldo
+ExecStart=/usr/bin/env node /opt/farmacia/scripts/continuidad-postgres.mjs %i

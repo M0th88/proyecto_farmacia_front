@@ -33,6 +33,10 @@ Las dos bases usan configuraciones, esquemas, migraciones y clientes independien
 - farmacia_privada: prisma.privada.config.ts y prisma/privada/
 - farmacia_asistencial: prisma.asistencial.config.ts y prisma/asistencial/
 
+El procedimiento de respaldo, restauración aislada y conciliación durante caídas está en [Continuidad operativa](docs/CONTINUIDAD.md). El módulo **Contingencia** está en `/{farmacia}/contingencia`.
+
+**Farmacovigilancia** está en `/{farmacia}/farmacovigilancia`. Usa datos ficticios para registrar sospechas de RAM, agregar el lote al conocerlo, asignar un referente y guardar seguimientos. El referente puede descargar una ficha interna después de la revisión. La notificación simulada exige un folio `SIM-…` o un adjunto del propio caso y queda en la bitácora. La aplicación no se comunica con el ISP.
+
 Los esquemas iniciales guardan medicamentos, categorías, lotes, stock, ubicaciones y movimientos. Para ver una base en Prisma Studio:
 
     npm run prisma:studio:privada

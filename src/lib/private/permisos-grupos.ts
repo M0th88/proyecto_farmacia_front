@@ -22,6 +22,12 @@ export type GrupoPermisos = {
 };
 
 const DESCRIPCION: Record<string, string> = {
+  farmacovigilancia:
+    "Registrar y consultar las sospechas propias de reacción adversa.",
+  ram_gestionar:
+    "Asignar referentes, revisar, notificar en simulación y cerrar sospechas de RAM.",
+  contingencia:
+    "Revisar e importar ventas o entregas registradas durante una caída. Requiere permiso POS.",
   auditoria_accesos:
     "Consultar quién accedió a datos sensibles y realizó cambios auditados.",
   adjuntos_protegidos:
@@ -50,6 +56,9 @@ const DESCRIPCION: Record<string, string> = {
 };
 
 const SENSIBLES = new Set([
+  "farmacovigilancia",
+  "ram_gestionar",
+  "contingencia",
   "auditoria_accesos",
   "adjuntos_protegidos",
   "recetas_validar",
@@ -68,7 +77,13 @@ const ESTRUCTURA: { id: string; titulo: string; claves: string[] }[] = [
   {
     id: "proteccion",
     titulo: "Auditoría y documentos",
-    claves: ["auditoria_accesos", "adjuntos_protegidos"],
+    claves: [
+      "auditoria_accesos",
+      "adjuntos_protegidos",
+      "farmacovigilancia",
+      "ram_gestionar",
+      "contingencia",
+    ],
   },
   {
     id: "venta",

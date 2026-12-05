@@ -1,0 +1,64 @@
+.form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 0.85rem;
+}
+
+.form label,
+.acciones label,
+.gestion {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.gestion {
+  margin-block: 1rem;
+  justify-items: start;
+  gap: 0.9rem;
+}
+
+.ancho {
+  grid-column: 1 / -1;
+}
+
+.form :is(input, select, textarea),
+.acciones :is(input, select, textarea) {
+  padding: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--background);
+}
+
+.form textarea,
+.acciones textarea {
+  min-height: 4rem;
+  resize: vertical;
+}
+
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.65rem;
+}
+.tabla {
+  overflow-x: auto;
+}
+.tabla table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+}
+.tabla :is(th, td) {
+  border-bottom: 1px solid var(--border);
+  padding: 0.6rem;
+}
+.datos {
+  display: grid;
+  gap: 0.65rem;
+}
+.datos dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

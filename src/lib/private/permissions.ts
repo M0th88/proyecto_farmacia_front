@@ -6,6 +6,7 @@ export const operationalPermissions = [
   { key: "devoluciones", label: "Registrar devoluciones" },
   { key: "recetas_validar", label: "Revisar recetas en el POS" },
   { key: "adjuntos_protegidos", label: "Acceder a adjuntos protegidos" },
+  { key: "ram_gestionar", label: "Gestionar sospechas de RAM" },
   {
     key: "controlados_firmar",
     label: "Firmar y ajustar el libro de controlados (Químico Farmacéutico)",
@@ -36,6 +37,16 @@ export const PRIVATE_SECTIONS = [
     href: "/libro-controlados",
   },
   { key: "ventas", label: "Historial", href: "/historial-y-reportes" },
+  {
+    key: "farmacovigilancia",
+    label: "Farmacovigilancia",
+    href: "/farmacovigilancia",
+  },
+  {
+    key: "contingencia",
+    label: "Conciliar operaciones de contingencia",
+    href: "/contingencia",
+  },
   {
     key: "auditoria_accesos",
     label: "Auditoría de accesos",
@@ -112,6 +123,8 @@ const sectionPermissions = {
   "/convenios": ["convenios"],
   "/libro-controlados": ["controlados", "controlados_firmar"],
   "/auditoria-fefo": ["indicadores"],
+  "/farmacovigilancia": ["farmacovigilancia", "ram_gestionar"],
+  "/contingencia": ["contingencia"],
   "/auditoria-de-accesos": ["auditoria_accesos"],
   "/inventario-historico": ["indicadores"],
   "/usuarios": ["usuarios"],

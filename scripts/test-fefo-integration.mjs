@@ -134,6 +134,9 @@ try {
           "inventario_liberar",
           "ventas_anular",
           "devoluciones",
+          "auditoria_accesos",
+          "contingencia",
+          "farmacovigilancia",
         ],
       ],
     )
@@ -515,6 +518,9 @@ try {
     "panel",
     "recetas",
     "libro-controlados",
+    "auditoria-de-accesos",
+    "contingencia",
+    "farmacovigilancia",
   ]) {
     const response = await fetch(`http://localhost:3000/privada/${path}`, {
       headers: { cookie },
@@ -527,10 +533,32 @@ try {
       `Page ${path} has a server render error`,
     );
     if (path === "punto-de-venta") {
-      assert.match(html, /Descuento, documento y pago/);
+      assert.ok(
+        />\s*Cobrar\s*<\/button>/.test(html),
+        "El POS debe mostrar el botón Cobrar del flujo actual.",
+      );
       assert.doesNotMatch(html, /Tipo de operación/);
     }
   }
+  const exportacion = await fetch(
+    "http://localhost:3000/api/privada/reportes/ventas?formato=xlsx",
+    { headers: { cookie }, signal: AbortSignal.timeout(60_000) },
+  );
+  assert.equal(exportacion.status, 200);
+  assert.equal(exportacion.headers.get("cache-control"), "private, no-store");
+  assert.ok(
+    exportacion.headers.get("content-disposition").includes("attachment"),
+  );
+  assert.ok((await exportacion.arrayBuffer()).byteLength > 0);
+  assert.equal(
+    (
+      await first(
+        `SELECT COUNT(*)::int AS n FROM "EventoAuditoria" WHERE "actorId"=$1 AND "sucursalId"=$2 AND accion='EXPORTAR' AND entidad='REPORTE'`,
+        [userId, branchId],
+      )
+    ).n,
+    1,
+  );
   await db.query(
     'UPDATE "Medicamento" SET "condicionVenta"=\'RECETA_SIMPLE\' WHERE id=$1',
     [productId],

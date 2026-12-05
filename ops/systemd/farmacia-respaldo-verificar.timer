@@ -1,0 +1,10 @@
+[Unit]
+Description=Detectar respaldos vencidos o dañados
+
+[Timer]
+OnCalendar=*-*-* *:10,25,40,55:00
+Persistent=true
+Unit=farmacia-respaldo@verificar.service
+
+[Install]
+WantedBy=timers.target

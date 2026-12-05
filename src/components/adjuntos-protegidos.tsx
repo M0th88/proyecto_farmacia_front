@@ -27,11 +27,13 @@ export function AdjuntosProtegidos({
   tipo,
   entidadId,
   puedeSubir,
+  onSeleccionar,
 }: {
   farmacia: Pharmacy;
   tipo: TipoAdjunto;
   entidadId: number;
   puedeSubir: boolean;
+  onSeleccionar?: (id: string) => void;
 }) {
   const [abierto, setAbierto] = useState(false);
   const [archivos, setArchivos] = useState<Adjunto[]>([]);
@@ -119,6 +121,15 @@ export function AdjuntosProtegidos({
                     · {Math.ceil(a.tamano / 1024)} KB · Revisar conservación
                     desde el {fecha.format(new Date(a.revisarDesde))}
                   </small>
+                  {onSeleccionar && (
+                    <button
+                      type="button"
+                      className={`${styles.button} ${styles.outline}`}
+                      onClick={() => onSeleccionar(a.id)}
+                    >
+                      Usar como evidencia
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

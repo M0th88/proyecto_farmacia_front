@@ -224,12 +224,21 @@ async function dispensacionConfirmada(
 }
 
 /** Registra una entrega sin costo con asignación FEFO, en una transacción. */
-export async function dispensar(input: DispensacionInput, usuarioId: number) {
+export async function dispensar(
+  input: DispensacionInput,
+  usuarioId: number,
+  contingencia?: {
+    tx: Tx;
+    lotes: { stockId: number; cantidad: number }[];
+  },
+) {
   if (
     new Set(input.items.map((i) => i.medicamentoId)).size !== input.items.length
   )
     throw new DispensacionError("Hay medicamentos repetidos.");
 
+  if (contingencia)
+    return registrarDispensacion(input, usuarioId, contingencia);
   try {
     return await registrarDispensacion(input, usuarioId);
   } catch (error) {
@@ -244,170 +253,193 @@ export async function dispensar(input: DispensacionInput, usuarioId: number) {
   }
 }
 
-function registrarDispensacion(input: DispensacionInput, usuarioId: number) {
-  return db.$transaction(
-    async (tx) => {
-      const confirmada = await dispensacionConfirmada(tx, input, usuarioId);
-      if (confirmada) return confirmada;
+function registrarDispensacion(
+  input: DispensacionInput,
+  usuarioId: number,
+  contingencia?: {
+    tx: Tx;
+    lotes: { stockId: number; cantidad: number }[];
+  },
+) {
+  const confirmar = async (tx: Tx) => {
+    const confirmada = await dispensacionConfirmada(tx, input, usuarioId);
+    if (confirmada) return confirmada;
 
-      const hoy = hoyChile();
-      const problema = problemaRecetaAsistencial(input.receta.fecha, hoy);
-      if (problema) throw new DispensacionError(problema);
-      if (input.retira && input.retira.rut === input.pacienteRut)
-        throw new DispensacionError(
-          "Si retira el titular, deja vacíos los datos de quien retira.",
-        );
-      const paciente = await tx.paciente.findUnique({
-        where: { rut: input.pacienteRut },
-      });
-      if (!paciente)
-        throw new DispensacionError("El paciente no está registrado.");
-      const inscripcion = await tx.inscripcionPrograma.findUnique({
-        where: {
-          pacienteId_programaId: {
-            pacienteId: paciente.id,
-            programaId: input.programaId,
-          },
-        },
-        include: { programa: { include: { medicamentos: true } } },
-      });
-      const desde = inscripcion?.desde.toISOString().slice(0, 10);
-      const hasta = inscripcion?.hasta?.toISOString().slice(0, 10);
-      if (
-        !inscripcion?.activo ||
-        !inscripcion.programa.activo ||
-        (desde && desde > hoy) ||
-        (hasta && hasta < hoy)
-      )
-        throw new DispensacionError(
-          "El paciente no tiene una inscripción vigente en ese programa.",
-        );
-
-      const usado = await usadoEnMes(tx, paciente.id, hoy);
-      for (const item of input.items) {
-        const cubierto = inscripcion.programa.medicamentos.find(
-          (m) => m.medicamentoId === item.medicamentoId,
-        );
-        if (!cubierto)
-          throw new DispensacionError(
-            `El medicamento #${item.medicamentoId} no pertenece al programa.`,
-          );
-        const restante =
-          cubierto.cuotaMensual - (usado.get(item.medicamentoId) ?? 0);
-        if (item.cantidad > restante)
-          throw new DispensacionError(
-            `Supera la cuota mensual: quedan ${Math.max(0, restante)} unidades de ese medicamento este mes.`,
-          );
-      }
-
-      const stock = await stockDisponible(
-        tx,
-        input.items.map((i) => i.medicamentoId),
-        hoy,
+    const hoy = hoyChile();
+    const problema = problemaRecetaAsistencial(input.receta.fecha, hoy);
+    if (problema) throw new DispensacionError(problema);
+    if (input.retira && input.retira.rut === input.pacienteRut)
+      throw new DispensacionError(
+        "Si retira el titular, deja vacíos los datos de quien retira.",
       );
-      const detalles: {
-        medicamentoId: number;
-        loteId: number;
-        ubicacionId: number;
-        cantidad: number;
-        stockId: number;
-        cantidadBloqueada: number;
-        fechaVencimiento: Date;
-        vence: string;
-      }[] = [];
-      for (const item of input.items) {
-        let falta = item.cantidad;
-        for (const s of stock.filter(
-          (x) => x.lote.medicamentoId === item.medicamentoId,
-        )) {
-          if (!falta) break;
-          const toma = Math.min(falta, s.disponible);
-          detalles.push({
-            medicamentoId: item.medicamentoId,
-            loteId: s.loteId,
-            ubicacionId: s.ubicacionId,
-            cantidad: toma,
-            stockId: s.id,
-            cantidadBloqueada: s.cantidadBloqueada,
-            fechaVencimiento: s.lote.fechaVencimiento,
-            vence: s.vence,
-          });
-          falta -= toma;
-        }
-        if (falta)
-          throw new DispensacionError(
-            `Stock insuficiente: faltan ${falta} unidades del medicamento #${item.medicamentoId}.`,
-          );
-      }
-
-      for (const d of detalles) {
-        if (d.vence < hoyChile())
-          throw new DispensacionError(
-            "Un lote venció antes de confirmar. Actualiza la ficha e intenta nuevamente.",
-          );
-        const r = await tx.stock.updateMany({
-          where: {
-            id: d.stockId,
-            loteId: d.loteId,
-            ubicacionId: d.ubicacionId,
-            cantidadBloqueada: d.cantidadBloqueada,
-            cantidad: { gte: d.cantidad + d.cantidadBloqueada },
-            lote: {
-              medicamentoId: d.medicamentoId,
-              medicamento: { activo: true },
-              fechaVencimiento: d.fechaVencimiento,
-            },
-          },
-          data: { cantidad: { decrement: d.cantidad } },
-        });
-        if (r.count !== 1)
-          throw new DispensacionError(
-            "El stock cambió antes de confirmar. Actualiza la ficha e intenta nuevamente.",
-          );
-      }
-      const dispensacion = await tx.dispensacion.create({
-        select: { id: true },
-        data: {
-          claveOperacion: input.claveOperacion,
+    const paciente = await tx.paciente.findUnique({
+      where: { rut: input.pacienteRut },
+    });
+    if (!paciente)
+      throw new DispensacionError("El paciente no está registrado.");
+    const inscripcion = await tx.inscripcionPrograma.findUnique({
+      where: {
+        pacienteId_programaId: {
           pacienteId: paciente.id,
           programaId: input.programaId,
-          folioReceta: input.receta.folio || null,
-          medicoRut: input.receta.medicoRut,
-          medicoNombre: input.receta.medicoNombre,
-          fechaReceta: fechaDb(input.receta.fecha),
-          retiraRut: input.retira?.rut ?? null,
-          retiraNombre: input.retira?.nombre ?? null,
-          retiraParentesco: input.retira?.parentesco ?? null,
-          observaciones: input.observaciones || null,
-          usuarioId,
-          detalles: {
-            create: detalles.map((d) => ({
-              medicamentoId: d.medicamentoId,
-              loteId: d.loteId,
-              ubicacionId: d.ubicacionId,
-              cantidad: d.cantidad,
-            })),
+        },
+      },
+      include: { programa: { include: { medicamentos: true } } },
+    });
+    const desde = inscripcion?.desde.toISOString().slice(0, 10);
+    const hasta = inscripcion?.hasta?.toISOString().slice(0, 10);
+    if (
+      !inscripcion?.activo ||
+      !inscripcion.programa.activo ||
+      (desde && desde > hoy) ||
+      (hasta && hasta < hoy)
+    )
+      throw new DispensacionError(
+        "El paciente no tiene una inscripción vigente en ese programa.",
+      );
+
+    const usado = await usadoEnMes(tx, paciente.id, hoy);
+    for (const item of input.items) {
+      const cubierto = inscripcion.programa.medicamentos.find(
+        (m) => m.medicamentoId === item.medicamentoId,
+      );
+      if (!cubierto)
+        throw new DispensacionError(
+          `El medicamento #${item.medicamentoId} no pertenece al programa.`,
+        );
+      const restante =
+        cubierto.cuotaMensual - (usado.get(item.medicamentoId) ?? 0);
+      if (item.cantidad > restante)
+        throw new DispensacionError(
+          `Supera la cuota mensual: quedan ${Math.max(0, restante)} unidades de ese medicamento este mes.`,
+        );
+    }
+
+    const stock = await stockDisponible(
+      tx,
+      input.items.map((i) => i.medicamentoId),
+      hoy,
+    );
+    const detalles: {
+      medicamentoId: number;
+      loteId: number;
+      ubicacionId: number;
+      cantidad: number;
+      stockId: number;
+      cantidadBloqueada: number;
+      fechaVencimiento: Date;
+      vence: string;
+    }[] = [];
+    for (const item of input.items) {
+      let falta = item.cantidad;
+      for (const s of stock.filter(
+        (x) => x.lote.medicamentoId === item.medicamentoId,
+      )) {
+        if (!falta) break;
+        const toma = Math.min(falta, s.disponible);
+        detalles.push({
+          medicamentoId: item.medicamentoId,
+          loteId: s.loteId,
+          ubicacionId: s.ubicacionId,
+          cantidad: toma,
+          stockId: s.id,
+          cantidadBloqueada: s.cantidadBloqueada,
+          fechaVencimiento: s.lote.fechaVencimiento,
+          vence: s.vence,
+        });
+        falta -= toma;
+      }
+      if (falta)
+        throw new DispensacionError(
+          `Stock insuficiente: faltan ${falta} unidades del medicamento #${item.medicamentoId}.`,
+        );
+    }
+
+    if (
+      contingencia &&
+      (contingencia.lotes.length !== detalles.length ||
+        detalles.some(
+          (d) =>
+            !contingencia.lotes.some(
+              (l) => l.stockId === d.stockId && l.cantidad === d.cantidad,
+            ),
+        ))
+    )
+      throw new DispensacionError(
+        "Los lotes del registro no coinciden con la asignación FEFO. Revisa inventario antes de conciliar.",
+      );
+
+    for (const d of detalles) {
+      if (d.vence < hoyChile())
+        throw new DispensacionError(
+          "Un lote venció antes de confirmar. Actualiza la ficha e intenta nuevamente.",
+        );
+      const r = await tx.stock.updateMany({
+        where: {
+          id: d.stockId,
+          loteId: d.loteId,
+          ubicacionId: d.ubicacionId,
+          cantidadBloqueada: d.cantidadBloqueada,
+          cantidad: { gte: d.cantidad + d.cantidadBloqueada },
+          lote: {
+            medicamentoId: d.medicamentoId,
+            medicamento: { activo: true },
+            fechaVencimiento: d.fechaVencimiento,
           },
         },
+        data: { cantidad: { decrement: d.cantidad } },
       });
-      await tx.movimientoStock.createMany({
-        data: detalles.map((d) => ({
-          tipo: "SALIDA" as const,
-          cantidad: d.cantidad,
-          loteId: d.loteId,
-          motivo: `Dispensación #${dispensacion.id} · ${inscripcion.programa.nombre}`,
-        })),
+      if (r.count !== 1)
+        throw new DispensacionError(
+          "El stock cambió antes de confirmar. Actualiza la ficha e intenta nuevamente.",
+        );
+    }
+    const dispensacion = await tx.dispensacion.create({
+      select: { id: true },
+      data: {
+        claveOperacion: input.claveOperacion,
+        pacienteId: paciente.id,
+        programaId: input.programaId,
+        folioReceta: input.receta.folio || null,
+        medicoRut: input.receta.medicoRut,
+        medicoNombre: input.receta.medicoNombre,
+        fechaReceta: fechaDb(input.receta.fecha),
+        retiraRut: input.retira?.rut ?? null,
+        retiraNombre: input.retira?.nombre ?? null,
+        retiraParentesco: input.retira?.parentesco ?? null,
+        observaciones: input.observaciones || null,
+        usuarioId,
+        detalles: {
+          create: detalles.map((d) => ({
+            medicamentoId: d.medicamentoId,
+            loteId: d.loteId,
+            ubicacionId: d.ubicacionId,
+            cantidad: d.cantidad,
+          })),
+        },
+      },
+    });
+    await tx.movimientoStock.createMany({
+      data: detalles.map((d) => ({
+        tipo: "SALIDA" as const,
+        cantidad: d.cantidad,
+        loteId: d.loteId,
+        motivo: `Dispensación #${dispensacion.id} · ${inscripcion.programa.nombre}`,
+      })),
+    });
+    await registrarEvento(tx, "asistencial", usuarioId, {
+      accion: "DECIDIR",
+      entidad: "DISPENSACION",
+      entidadId: dispensacion.id,
+      motivo: "ENTREGA",
+    });
+    return dispensacion;
+  };
+  return contingencia
+    ? confirmar(contingencia.tx)
+    : db.$transaction(confirmar, {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
       });
-      await registrarEvento(tx, "asistencial", usuarioId, {
-        accion: "DECIDIR",
-        entidad: "DISPENSACION",
-        entidadId: dispensacion.id,
-        motivo: "ENTREGA",
-      });
-      return dispensacion;
-    },
-    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-  );
 }
 
 /** Recepción de una remesa: crea o completa lotes y suma stock. */

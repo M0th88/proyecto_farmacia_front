@@ -4,7 +4,12 @@ import type { getPharmacyUser } from "@/lib/auth/session";
 import { pharmacyDb } from "@/lib/db/pharmacy-db";
 import { prismaAsistencial } from "@/lib/db/prisma-asistencial";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
-import { branchScope } from "@/lib/private/branch-access";
+import {
+  accesoRam,
+  ErrorRam,
+  esReferente,
+} from "@/lib/farmacovigilancia/casos";
+import { BranchAccessError, branchScope } from "@/lib/private/branch-access";
 import {
   canAccessSection,
   roleHasPermission,
@@ -68,6 +73,21 @@ export async function autorizarAdjunto(
         select: { sucursalId: true },
       });
       sucursalId = ubicacion?.sucursalId ?? null;
+    }
+  } else if (tipo === "CASO_RAM") {
+    try {
+      const caso = await pharmacyDb(farmacia).casoRam.findFirst({
+        where: { ...accesoRam(farmacia, user), id },
+        select: { sucursalId: true, referenteId: true, estado: true },
+      });
+      if (!caso) return { estado: 404 };
+      if (escritura && (caso.estado === "CERRADA" || !esReferente(caso, user)))
+        return { estado: 403 };
+      sucursalId = caso.sucursalId;
+    } catch (error) {
+      if (error instanceof BranchAccessError || error instanceof ErrorRam)
+        return { estado: 403 };
+      throw error;
     }
   } else {
     if (farmacia !== "privada") return { estado: 404 };

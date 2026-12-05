@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
   logging: {
     incomingRequests: {
       ignore: [
-        /\/(?:pacientes|recetas|dispensacion|adjuntos|historial-y-reportes|reportes|libro-controlados|admin)(?:[/?]|$)/,
+        /\/(?:pacientes|recetas|dispensacion|adjuntos|historial-y-reportes|reportes|libro-controlados|admin|farmacovigilancia|contingencia)(?:[/?]|$)/,
       ],
     },
   },

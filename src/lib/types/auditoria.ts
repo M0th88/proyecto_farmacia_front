@@ -25,6 +25,8 @@ export const entidadesAuditoria = [
   "CUARENTENA",
   "REVISION_INVENTARIO",
   "LIBRO_CONTROLADOS",
+  "CASO_RAM",
+  "CONTINGENCIA",
 ] as const;
 export const resultadosAuditoria = [
   "PERMITIDO",
@@ -53,6 +55,9 @@ export const motivosAuditoria = [
   "FIRMA",
   "CLASIFICACION",
   "APERTURA",
+  "SEGUIMIENTO",
+  "NOTIFICACION_SIMULADA",
+  "CIERRE",
 ] as const;
 
 export const tiposAdjunto = [
@@ -60,6 +65,7 @@ export const tiposAdjunto = [
   "RECETA",
   "INCIDENTE_FRIO",
   "LIBRO_CONTROLADOS",
+  "CASO_RAM",
 ] as const;
 export type TipoAdjunto = (typeof tiposAdjunto)[number];
 export const categoriaAdjunto = z.enum(tiposAdjunto);
@@ -84,5 +90,6 @@ export const conservacion = {
   RECETA: { etiqueta: "Receta", anos: 2 },
   INCIDENTE_FRIO: { etiqueta: "Respaldo de cadena de frío", anos: 5 },
   LIBRO_CONTROLADOS: { etiqueta: "Respaldo del libro", anos: 5 },
+  CASO_RAM: { etiqueta: "Evidencia de farmacovigilancia", anos: 5 },
   AUDITORIA: { etiqueta: "Bitácora", anos: 2 },
 } as const;
