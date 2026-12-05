@@ -59,7 +59,8 @@
   border-color: #e30513;
   box-shadow: 0 3px 10px #b4000d0c;
 }
-.workspace.workspace :global(.pos-header) > button {
+.workspace.workspace :global(.pos-header) > button,
+.compact .toolbar > button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -207,5 +208,310 @@
   .workspace.workspace :global(.pos-accesos) a,
   .workspace.workspace :global(.pos-product) {
     transition: none;
+  }
+}
+
+.workspace.workspace.compact {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: none;
+}
+.workspace.compact :global(.pos-header) {
+  justify-content: flex-start;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+}
+.compact .heading {
+  flex: none;
+  gap: 8px;
+  margin: 0;
+}
+.compact .brandIcon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+.workspace.compact :global(.pos-accesos) {
+  gap: 6px;
+  margin: 0;
+}
+.workspace.compact :global(.pos-accesos) a,
+.compact .toolbar > button {
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+.toolbar {
+  display: flex;
+  flex: 0 1 335px;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin-inline-start: auto;
+  max-width: 100%;
+}
+.toolbar label {
+  display: grid;
+  flex: 1 1 150px;
+  min-width: 0;
+  gap: 2px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: #4c637e;
+}
+.toolbar select {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 1px solid #dce1e7;
+  border-radius: 8px;
+  background: white;
+  color: #171b1e;
+}
+.branchNotice,
+.workspace.compact :global(.pos-message) {
+  margin: 0;
+}
+.sellingGrid {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.workspace.compact :is(.catalog, .checkout) {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 12px;
+}
+.workspace.compact :global(.pos-title) {
+  margin: 0;
+  padding-bottom: 8px;
+}
+.workspace.compact :global(.pos-title) h2 {
+  margin: 0;
+}
+.workspace.compact :global(.pos-filters) {
+  margin: 0;
+  padding: 8px;
+}
+.workspace.compact :global(.pos-filters) button {
+  min-height: 40px;
+  height: auto;
+}
+.workspace.compact :global(.pos-filters) input,
+.saleDetails :global(.pos-pay) :is(select, input:not([type="checkbox"])) {
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 8px;
+}
+.workspace.compact :global(.pos-product) {
+  gap: 10px;
+  margin-bottom: 6px;
+  padding: 8px;
+}
+.workspace.compact :global(.pos-product-end) button {
+  min-height: 36px;
+}
+.catalogList,
+.checkoutContent {
+  min-width: 0;
+  padding: 3px;
+}
+.workspace.compact .catalogList {
+  max-height: max(160px, 36dvh);
+  overflow: auto;
+}
+.catalogList:focus-visible,
+.checkoutContent:focus-visible {
+  outline: 2px solid #b4000d;
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+.cartActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: #4c637e;
+  font-size: var(--text-xs);
+}
+.workspace.compact :global(.pos-cart) {
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+}
+.workspace.compact :global(.pos-line) {
+  padding-block: 8px;
+}
+.workspace.compact :global(.pos-empty) {
+  margin: 0;
+  padding: 10px;
+  flex-direction: row;
+  justify-content: center;
+}
+.workspace.compact :global(.pos-empty) svg {
+  flex-shrink: 0;
+}
+.saleDetails :global(.pos-pay) {
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+  align-items: end;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+}
+.checkoutFooter {
+  flex: none;
+  border-top: 1px solid #eceef0;
+  padding-top: 8px;
+}
+.chargeRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+  gap: 8px;
+}
+:is(.workspace.compact, .saleDetails.saleDetails)
+  .chargeRow
+  :global(.pos-total) {
+  margin: 0;
+  gap: 2px 8px;
+  padding: 6px 10px;
+  font-size: var(--text-sm);
+}
+:is(.workspace.compact, .saleDetails.saleDetails)
+  .chargeRow
+  :global(.pos-total)
+  strong {
+  font-size: var(--text-xl);
+}
+:is(.workspace.compact, .saleDetails.saleDetails)
+  .chargeRow
+  :global(.pos-charge) {
+  min-height: 44px;
+  padding: 8px 10px;
+}
+.saleFooter :global(.pos-change) {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.saleModal.saleModal,
+.saleDetailsModal.saleDetailsModal {
+  width: min(760px, calc(100% - 24px));
+}
+.saleDetailsModal.saleDetailsModal {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  height: min(740px, calc(100dvh - 24px));
+  overflow: hidden;
+}
+.saleDetails {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+}
+.saleForm {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-height: 0;
+  padding: 3px 8px 12px 3px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.saleDetails :global(.pos-controles) {
+  margin: 0;
+  padding: 12px;
+}
+.saleDetails :global(.pos-controles) :global(.pos-controles) {
+  margin-top: 10px;
+}
+.saleDetails :global(.pos-operacion) {
+  padding: 10px 12px;
+}
+.saleFooter {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid #eceef0;
+  padding-top: 12px;
+}
+.saleError {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #fff1f2;
+  color: #a80010;
+  font-size: var(--text-sm);
+}
+.lotStep {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+}
+.lotStep > div {
+  width: 100%;
+  min-width: 0;
+}
+@media (min-width: 1080px) {
+  .sellingGrid {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+}
+@media (min-width: 1080px) and (min-height: 540px) {
+  .workspace.workspace.compact {
+    height: calc(
+      100dvh -
+      var(--navbar-height) -
+      2 *
+      var(--pos-page-padding-block)
+    );
+  }
+  .sellingGrid,
+  .workspace.compact :is(.catalogList, .checkoutContent) {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  .sellingGrid {
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 290px;
+  }
+  .workspace.compact :is(.catalogList, .checkoutContent) {
+    max-height: none;
+    overflow: auto;
+    scrollbar-gutter: stable;
+  }
+  .workspace.compact .checkoutContent {
+    min-height: 64px;
+  }
+}
+@media (min-width: 1080px) and (max-height: 650px) {
+  .workspace.compact .checkout {
+    gap: 6px;
+    padding: 8px;
+  }
+  .workspace.compact .chargeRow :global(.pos-total) {
+    display: grid;
+    justify-content: start;
+    gap: 0;
+    padding: 4px 8px;
+    line-height: 1.15;
+  }
+}
+@media (max-width: 1079px) {
+  .checkoutContent {
+    max-height: max(200px, 42dvh);
+    overflow: auto;
+  }
+}
+@media (max-width: 639px) {
+  .toolbar {
+    flex: 1 1 100%;
+    margin-inline-start: 0;
+  }
+  .workspace.compact :global(.pos-accesos) a {
+    flex: 0 1 auto;
   }
 }

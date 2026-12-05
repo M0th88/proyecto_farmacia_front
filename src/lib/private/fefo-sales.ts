@@ -45,7 +45,8 @@ async function plan(
   const branch = await tx.sucursal.findUnique({
     where: { id: input.sucursalId },
   });
-  if (!branch) throw new Error("Selecciona una sucursal válida.");
+  if (!branch || branch.activa === false)
+    throw new Error("Selecciona una sucursal activa.");
   const candidates: PreparedLot[] = [];
   const condiciones: string[] = [];
   const medicamentosConReceta: FefoPlan["medicamentosConReceta"] = [];
@@ -75,7 +76,7 @@ async function plan(
     const stocks = await tx.stock.findMany({
       where: {
         lote: { medicamentoId: product.id },
-        ubicacion: { sucursalId: branch.id },
+        ubicacion: { sucursalId: branch.id, activa: true },
       },
       include: { lote: true, ubicacion: true },
     });
@@ -279,7 +280,11 @@ export async function confirmSale(
             cantidad: { gte: chosen.cantidad + stock.cantidadBloqueada },
             cantidadBloqueada: stock.cantidadBloqueada,
             lote: { estado: "APTO", fechaVencimiento: { gt: new Date() } },
-            ubicacion: { sucursalId: input.sucursalId },
+            ubicacion: {
+              sucursalId: input.sucursalId,
+              activa: true,
+              sucursal: { activa: true },
+            },
           },
           data: { cantidad: { decrement: chosen.cantidad } },
         });

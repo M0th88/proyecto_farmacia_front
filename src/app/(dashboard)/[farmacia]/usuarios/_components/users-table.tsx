@@ -2,6 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import styles from "@/components/admin-table.module.css";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { DataTable } from "@/components/data-table";
 import { usePharmacy } from "@/components/pharmacy-provider";
 import type { User } from "@/lib/types/usuarios-y-roles";
@@ -41,7 +42,10 @@ export function UsersTable({ currentUserId }: { currentUserId: number }) {
   );
   return (
     <section className={styles.page}>
-      <h1 className={styles.title}>Usuarios</h1>
+      <h1 className={styles.title}>
+        Usuarios
+        <AyudaModulo modulo="usuarios" />
+      </h1>
       {pharmacy === "privada" && (
         <label className={styles.inline}>
           <input

@@ -17,6 +17,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { usePharmacy } from "@/components/pharmacy-provider";
 import { dashboardSummary } from "@/lib/dashboard-summary";
 import type { DashboardData } from "@/lib/types/panel";
@@ -79,7 +80,10 @@ export function Dashboard({
             <span />
             Resumen de la farmacia
           </div>
-          <h1>Panel</h1>
+          <h1>
+            Panel
+            <AyudaModulo modulo="panel" />
+          </h1>
         </div>
         <div className={styles.headerActions}>
           <button

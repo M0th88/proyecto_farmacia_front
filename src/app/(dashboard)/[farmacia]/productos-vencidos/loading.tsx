@@ -1,5 +1,7 @@
-import { SectionLoading } from "@/components/section-loading";
+import { InventarioCuarentenaLoading } from "@/components/inventario-cuarentena-loading";
 
 export default function Loading() {
-  return <SectionLoading title="Productos Vencidos" />;
+  return (
+    <InventarioCuarentenaLoading title="Productos Vencidos" casos={false} />
+  );
 }

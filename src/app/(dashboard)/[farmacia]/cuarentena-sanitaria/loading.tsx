@@ -1,5 +1,7 @@
-import { SectionLoading } from "@/components/section-loading";
+import { InventarioCuarentenaLoading } from "@/components/inventario-cuarentena-loading";
 
 export default function Loading() {
-  return <SectionLoading title="Cuarentena Sanitaria" />;
+  return (
+    <InventarioCuarentenaLoading title="Cuarentena Sanitaria" casos={true} />
+  );
 }

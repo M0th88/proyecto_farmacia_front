@@ -28,8 +28,8 @@ import {
 import { useDebounce } from "@/hooks/use-debounce";
 import type { PaginationResponse } from "@/lib/types/pagination";
 import styles from "./data-table.module.css";
+import { TableSkeleton } from "./table-skeleton";
 import { Button } from "./ui/button";
-import { Skeleton } from "./ui/skeleton";
 
 type Props<T> = {
   renderSummary?: (page: PaginationResponse<T> | undefined) => ReactNode;
@@ -328,37 +328,6 @@ export function DataTable<T>({
           )}
         </>
       )}
-    </div>
-  );
-}
-
-export function TableSkeleton({ headers }: { headers: readonly string[] }) {
-  return (
-    <div
-      className={styles.skeletonWrap}
-      role="status"
-      aria-label="Cargando tabla"
-    >
-      <table className={styles.skeletonTable}>
-        <thead>
-          <tr>
-            {headers.map((header) => (
-              <th key={header}>{header}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {Array.from({ length: 10 }, (_, index) => (
-            <tr key={`skeleton-${index}`}>
-              {headers.map((header) => (
-                <td key={header}>
-                  <Skeleton />
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   );
 }

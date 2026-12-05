@@ -1,4 +1,5 @@
 import styles from "@/components/admin-table.module.css";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { LoadingLines, LoadingMetrics } from "@/components/section-loading";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -12,7 +13,10 @@ export function AuditoriaFefoLoading() {
     >
       <header className={styles.pageHeader}>
         <div>
-          <h1 className={styles.title}>Auditoría FEFO</h1>
+          <h1 className={styles.title}>
+            Auditoría FEFO
+            <AyudaModulo modulo="auditoria-fefo" />
+          </h1>
           <Skeleton style={{ width: "min(520px, 80vw)", marginTop: 8 }} />
         </div>
       </header>

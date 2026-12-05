@@ -1,8 +1,13 @@
 .section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 10px;
   scroll-margin-top: calc(var(--navbar-height, 84px) + 16px);
+}
+
+.section > * {
+  min-width: 0;
 }
 
 .sectionHeader {

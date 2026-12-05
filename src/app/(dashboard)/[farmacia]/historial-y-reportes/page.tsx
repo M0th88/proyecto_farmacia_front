@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { registrarEvento } from "@/lib/auditoria/eventos";
 import { requirePharmacySection } from "@/lib/auth/pharmacy-permissions";
 import {
@@ -92,7 +93,10 @@ export default async function HistorialYReportesPage({
     <section className="pos-shell">
       <header className="pos-header">
         <div>
-          <h1>Historial y Reportes</h1>
+          <h1>
+            Historial y Reportes
+            <AyudaModulo modulo="historial-y-reportes" />
+          </h1>
           {pharmacy === "asistencial" ? (
             <span>Consulta de ventas históricas y reportes de inventario.</span>
           ) : (

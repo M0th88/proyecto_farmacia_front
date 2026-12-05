@@ -10,7 +10,8 @@ const globalForPrisma = globalThis as unknown as {
 const cachedClient = globalForPrisma.prismaPrivadaFefoDocumentos;
 // During development, Fast Refresh can keep the client from before a migration.
 export const prismaPrivada =
-  cachedClient && typeof cachedClient.casoCuarentena?.findMany === "function"
+  cachedClient &&
+  typeof cachedClient.ubicacionGeografica?.findMany === "function"
     ? cachedClient
     : new PrismaClient({
         adapter: new PrismaPg({

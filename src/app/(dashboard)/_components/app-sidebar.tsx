@@ -101,11 +101,13 @@ export function AppSidebar({
           </button>
         </div>
         <div className={styles.sidebarBody}>
-          <SidebarNav
-            pharmacy={selected}
-            permissions={permissions}
-            onNavigate={() => setMobileOpen(false)}
-          />
+          {mobileOpen && (
+            <SidebarNav
+              pharmacy={selected}
+              permissions={permissions}
+              onNavigate={() => setMobileOpen(false)}
+            />
+          )}
         </div>
       </dialog>
     </>

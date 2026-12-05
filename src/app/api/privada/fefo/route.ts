@@ -16,6 +16,12 @@ import {
   requireBranch,
   requireLocalLot,
 } from "@/lib/private/branch-access";
+import {
+  accionesAlmacen,
+  configurarAlmacen,
+  exigirSucursalActiva,
+  exigirUbicacionActiva,
+} from "@/lib/private/configuracion-almacen";
 import { registrarMovimientoStock } from "@/lib/private/controlados";
 import { deleteWarehouseRecord } from "@/lib/private/delete-warehouse-record";
 import { receiveFefo } from "@/lib/private/fefo-inventory";
@@ -26,6 +32,7 @@ import { lotStates, receiptSchema } from "@/lib/types/fefo";
 const id = z.number().int().positive();
 const reason = z.string().trim().min(5).max(1000);
 const actions = z.discriminatedUnion("accion", [
+  ...accionesAlmacen,
   z.object({
     accion: z.literal("SUCURSAL"),
     id: id.optional(),
@@ -34,6 +41,7 @@ const actions = z.discriminatedUnion("accion", [
     permiteExcepcion: z.boolean(),
     permiteReingreso: z.boolean(),
     procedimiento: z.string().trim().max(1000),
+    ubicacionGeograficaId: id.nullable().optional(),
   }),
   z.object({
     accion: z.literal("CREAR_UBICACION"),
@@ -103,7 +111,7 @@ export async function GET(request: Request) {
   )
     return Response.json({
       sucursales: await prismaPrivada.sucursal.findMany({
-        where: { id: sucursalId },
+        where: { id: sucursalId, activa: true },
         orderBy: { nombre: "asc" },
       }),
       puedeElegirSucursal: sucursalId === undefined,
@@ -114,7 +122,7 @@ export async function GET(request: Request) {
       { status: 403 },
     );
   if (params.get("configuracion") === "1") {
-    const [sucursales, ubicaciones] = await Promise.all([
+    const [sucursales, ubicaciones, geograficas] = await Promise.all([
       prismaPrivada.sucursal.findMany({
         where: { id: sucursalId },
         orderBy: { nombre: "asc" },
@@ -128,12 +136,29 @@ export async function GET(request: Request) {
           tipo: true,
           sucursalId: true,
           equipoFrio: { select: { nombre: true } },
+          activa: true,
+        },
+      }),
+      prismaPrivada.ubicacionGeografica.findMany({
+        where:
+          sucursalId === undefined
+            ? {}
+            : { sucursales: { some: { id: sucursalId } } },
+        orderBy: { nombre: "asc" },
+        include: {
+          sucursales: { where: { id: sucursalId }, select: { id: true } },
         },
       }),
     ]);
     return Response.json({
       sucursales,
       ubicaciones,
+      geograficas: geograficas.map(
+        ({ sucursales: relacionadas, ...ubicacion }) => ({
+          ...ubicacion,
+          sucursalIds: relacionadas.map(({ id }) => id),
+        }),
+      ),
       puedeConfigurar: canOperate(user, "inventario_configurar"),
       puedeEliminar: user.rol.nombre === "Administrador",
     });
@@ -263,9 +288,12 @@ const failure = (error: unknown) =>
     : Response.json(
         {
           error:
-            error instanceof Error && !("code" in error)
-              ? error.message
-              : "El inventario cambió. Actualiza e intenta nuevamente.",
+            error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === "P2002"
+              ? "Ya existe un registro con ese nombre. Usa un nombre distinto."
+              : error instanceof Error && !("code" in error)
+                ? error.message
+                : "El inventario cambió. Actualiza e intenta nuevamente.",
         },
         { status: 409 },
       );
@@ -283,9 +311,14 @@ export async function PATCH(request: Request) {
       { status: 400 },
     );
   const input = parsed.data;
-  const permission = ["SUCURSAL", "UBICACION", "CREAR_UBICACION"].includes(
-    input.accion,
-  )
+  const permission = [
+    "SUCURSAL",
+    "UBICACION",
+    "CREAR_UBICACION",
+    "UBICACION_GEOGRAFICA",
+    "EDITAR_UBICACION",
+    "ESTADO_ALMACEN",
+  ].includes(input.accion)
     ? "inventario_configurar"
     : ["CONCILIAR", "APROBAR", "RECHAZAR"].includes(input.accion)
       ? "inventario_liberar"
@@ -302,8 +335,30 @@ export async function PATCH(request: Request) {
     requireBranch(sucursalId);
     const resultado = await prismaPrivada.$transaction(
       async (tx) => {
-        if (input.accion === "SUCURSAL") {
+        if (
+          input.accion === "UBICACION_GEOGRAFICA" ||
+          input.accion === "EDITAR_UBICACION" ||
+          input.accion === "ESTADO_ALMACEN"
+        ) {
+          await configurarAlmacen(tx, input, sucursalId);
+        } else if (input.accion === "SUCURSAL") {
           requireBranch(sucursalId, input.id ?? null);
+          const anterior = input.id
+            ? await tx.sucursal.findUniqueOrThrow({ where: { id: input.id } })
+            : null;
+          if (
+            input.ubicacionGeograficaId !== undefined &&
+            input.ubicacionGeograficaId !== anterior?.ubicacionGeograficaId
+          ) {
+            requireBranch(sucursalId, null);
+            if (input.ubicacionGeograficaId) {
+              const geografica = await tx.ubicacionGeografica.findUnique({
+                where: { id: input.ubicacionGeograficaId },
+              });
+              if (!geografica?.activa)
+                throw new Error("Selecciona una ubicación geográfica activa.");
+            }
+          }
           if (
             (input.permiteExcepcion || input.permiteReingreso) &&
             input.procedimiento.length < 5
@@ -313,6 +368,7 @@ export async function PATCH(request: Request) {
             );
           const data = {
             nombre: input.nombre,
+            ubicacionGeograficaId: input.ubicacionGeograficaId,
             alertasDias: [...new Set(input.alertasDias)].sort((a, b) => a - b),
             permiteExcepcion: input.permiteExcepcion,
             permiteReingreso: input.permiteReingreso,
@@ -324,6 +380,7 @@ export async function PATCH(request: Request) {
             await tx.sucursal.update({ where: { id: input.id }, data });
           else await tx.sucursal.create({ data });
         } else if (input.accion === "UBICACION") {
+          await exigirSucursalActiva(tx, input.sucursalId);
           const location = await tx.ubicacionInventario.findUnique({
             where: { id: input.ubicacionId },
           });
@@ -339,6 +396,7 @@ export async function PATCH(request: Request) {
           });
         } else if (input.accion === "CREAR_UBICACION") {
           requireBranch(sucursalId, input.sucursalId);
+          await exigirSucursalActiva(tx, input.sucursalId);
           await tx.ubicacionInventario.create({
             data: {
               nombre: input.nombre,
@@ -382,6 +440,7 @@ export async function PATCH(request: Request) {
             throw new Error(
               "Asigna la ubicación a una sucursal antes de conciliar.",
             );
+          await exigirUbicacionActiva(tx, stock.ubicacionId);
           if (stock.lote.precisionVencimiento === "MES_ANIO")
             throw new Error("Los r?tulos mes/a?o deben permanecer pendientes.");
           if (["RETIRADO_ALERTA", "DETERIORADO"].includes(stock.lote.estado))
@@ -470,9 +529,7 @@ export async function PATCH(request: Request) {
               lote: { include: { medicamento: true } },
             },
           });
-          const target = await tx.ubicacionInventario.findUnique({
-            where: { id: input.destinoId },
-          });
+          const target = await exigirUbicacionActiva(tx, input.destinoId);
           requireBranch(sucursalId, stock?.ubicacion.sucursalId ?? null);
           requireBranch(sucursalId, target?.sucursalId ?? null);
           if (
@@ -560,9 +617,7 @@ export async function PATCH(request: Request) {
             where: { id: input.detalleVentaId },
             include: { lote: true, venta: true },
           });
-          const location = await tx.ubicacionInventario.findUnique({
-            where: { id: input.ubicacionId },
-          });
+          const location = await exigirUbicacionActiva(tx, input.ubicacionId);
           requireBranch(sucursalId, detail?.venta.sucursalId ?? null);
           requireBranch(sucursalId, location?.sucursalId ?? null);
           if (!detail || !location?.sucursalId)
@@ -631,10 +686,7 @@ export async function PATCH(request: Request) {
             throw new Error(
               "Los rótulos mes/año quedan pendientes hasta integrar el criterio del director técnico.",
             );
-          const location = await tx.ubicacionInventario.findUnique({
-            where: { id: review.ubicacionId },
-            include: { sucursal: true },
-          });
+          const location = await exigirUbicacionActiva(tx, review.ubicacionId);
           requireBranch(sucursalId, location?.sucursalId ?? null);
           if (!location?.sucursal)
             throw new Error("Asigna la ubicación a una sucursal.");

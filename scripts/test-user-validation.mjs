@@ -120,7 +120,12 @@ assert.equal(
 let hashes = 0;
 let admin = true;
 const users = [];
+const eventos = [];
 const apiDeps = {
+  "@/lib/auditoria/eventos": load("../src/lib/auditoria/eventos.ts", {
+    "server-only": {},
+    "@/lib/types/auditoria": load("../src/lib/types/auditoria.ts"),
+  }),
   bcrypt: {
     default: {
       hash: async () => {
@@ -131,6 +136,11 @@ const apiDeps = {
   },
   "@/lib/db/prisma-privada": {
     prismaPrivada: {
+      $transaction: async (operacion) =>
+        operacion(apiDeps["@/lib/db/prisma-privada"].prismaPrivada),
+      eventoAuditoria: {
+        create: async ({ data }) => ({ id: eventos.push(data) }),
+      },
       rol: { findUnique: async () => ({ id: 2, nombre: "Bodega" }) },
       sucursal: {
         findUnique: async ({ where }) => (where.id === 1 ? { id: 1 } : null),
@@ -147,9 +157,10 @@ const apiDeps = {
           users.push(user);
           return user;
         },
-        findUnique: async () => users[0],
+        findUnique: async () => structuredClone(users[0]),
         update: async ({ data }) => {
-          Object.assign(users[0], data);
+          for (const [campo, valor] of Object.entries(data))
+            if (valor !== undefined) users[0][campo] = valor;
           return users[0];
         },
       },
@@ -209,6 +220,9 @@ const data = await created.json();
 assert.equal(data.telefono, "+56912345678");
 assert.equal(data.email, "valido@example.cl");
 assert.equal("password" in data, false);
+assert.equal(eventos[0].actorId, 1);
+assert.equal(eventos[0].entidadId, "10");
+assert.equal("email" in eventos[0].datos, false);
 assert.equal(hashes, 1);
 assert.equal(
   (await api.PATCH(request("PATCH", { id: 10, telefono: "mal" }))).status,

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Prisma } from "@/generated/privada/client";
 import { prismaPrivada as db } from "@/lib/db/prisma-privada";
 import { requireBranch } from "@/lib/private/branch-access";
+import { exigirUbicacionActiva } from "@/lib/private/configuracion-almacen";
 import { registrarMovimientoStock } from "@/lib/private/controlados";
 import { ejecutarRecepcion, receiveFefoTx } from "@/lib/private/fefo-inventory";
 import {
@@ -38,13 +39,8 @@ export async function recibirOrden(
       pendientesFrio: z.number().optional(),
     }),
     async (tx) => {
-      requireBranch(sucursalId);
-      if (sucursalId !== undefined) {
-        const ubicacion = await tx.ubicacionInventario.findUnique({
-          where: { id: input.ubicacionId },
-        });
-        requireBranch(sucursalId, ubicacion?.sucursalId ?? null);
-      }
+      const ubicacion = await exigirUbicacionActiva(tx, input.ubicacionId);
+      requireBranch(sucursalId, ubicacion.sucursalId);
       const orden = await tx.ordenCompra.findUnique({
         where: { id: ordenId },
         include: { items: true },

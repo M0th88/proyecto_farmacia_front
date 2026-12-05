@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import styles from "@/components/admin-table.module.css";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import {
   CamposTemperatura,
   prepararTemperatura,
@@ -170,7 +171,10 @@ export function AuditoriaFefo() {
     <section className={styles.page}>
       <div className={styles.pageHeader}>
         <div>
-          <h1 className={styles.title}>Auditoría FEFO</h1>
+          <h1 className={styles.title}>
+            Auditoría FEFO
+            <AyudaModulo modulo="auditoria-fefo" />
+          </h1>
           <p className={styles.note}>
             Recepciones, conciliación, retiros y trazabilidad. Los rótulos
             mes/año permanecen pendientes.

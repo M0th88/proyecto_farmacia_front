@@ -3,6 +3,7 @@
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { DeleteRecordDialog } from "@/components/delete-record-dialog";
 import { Modal } from "@/components/ui/modal";
 import type { ListadoConvenios } from "@/lib/private/convenios";
@@ -110,7 +111,10 @@ export function Convenios({
     <section className="pos-shell">
       <header className="pos-header">
         <div>
-          <h1>Convenios</h1>
+          <h1>
+            Convenios
+            <AyudaModulo modulo="convenios" />
+          </h1>
           <span>
             Descuentos automáticos por Isapre, Fonasa, GES o seguros. El POS los
             aplica al ingresar el RUT del cliente afiliado.

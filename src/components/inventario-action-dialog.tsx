@@ -51,72 +51,119 @@ export function InventarioActionDialog({
           onSubmit(action.body);
         }}
       >
-        {action.fields.map((field) => (
-          <label
-            key={field.key}
-            className={field.type === "checkbox" ? styles.inline : styles.field}
-          >
-            {field.label}
-            {field.options ? (
-              <select
-                value={String(action.body[field.key] ?? "")}
-                onChange={(event) =>
-                  onChange({
-                    ...action,
-                    body: {
-                      ...action.body,
-                      [field.key]:
-                        field.type === "number"
-                          ? Number(event.target.value)
-                          : event.target.value,
-                    },
-                  })
-                }
-                required
-              >
-                <option value="">Selecciona una opción</option>
-                {field.options.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                type={field.type ?? "text"}
-                required={
-                  field.type === "checkbox"
-                    ? field.key === "confirmado"
-                    : !field.optional
-                }
-                checked={
-                  field.type === "checkbox"
-                    ? Boolean(action.body[field.key])
-                    : undefined
-                }
-                value={
-                  field.type === "checkbox"
-                    ? undefined
-                    : String(action.body[field.key] ?? "")
-                }
-                onChange={(event) =>
-                  onChange({
-                    ...action,
-                    body: {
-                      ...action.body,
-                      [field.key]:
-                        field.type === "checkbox"
-                          ? event.target.checked
-                          : field.type === "number"
-                            ? Number(event.target.value)
+        {action.fields.map((field) =>
+          field.type === "multiselect" ? (
+            <fieldset key={field.key} className={styles.checkboxGroup}>
+              <legend>{field.label}</legend>
+              {field.options?.length ? (
+                field.options.map((option) => {
+                  const seleccionados = Array.isArray(action.body[field.key])
+                    ? (action.body[field.key] as number[])
+                    : [];
+                  const valor = Number(option.value);
+                  return (
+                    <label key={option.value} className={styles.inline}>
+                      <input
+                        type="checkbox"
+                        checked={seleccionados.includes(valor)}
+                        disabled={pending}
+                        onChange={(event) =>
+                          onChange({
+                            ...action,
+                            body: {
+                              ...action.body,
+                              [field.key]: event.target.checked
+                                ? [...seleccionados, valor]
+                                : seleccionados.filter((id) => id !== valor),
+                            },
+                          })
+                        }
+                      />
+                      {option.label}
+                    </label>
+                  );
+                })
+              ) : (
+                <p>
+                  No hay sucursales disponibles. Puedes asignarlas más adelante.
+                </p>
+              )}
+            </fieldset>
+          ) : (
+            <label
+              key={field.key}
+              className={
+                field.type === "checkbox" ? styles.inline : styles.field
+              }
+            >
+              {field.label}
+              {field.options ? (
+                <select
+                  value={String(action.body[field.key] ?? "")}
+                  onChange={(event) =>
+                    onChange({
+                      ...action,
+                      body: {
+                        ...action.body,
+                        [field.key]:
+                          field.type === "number"
+                            ? event.target.value === "" && field.optional
+                              ? null
+                              : Number(event.target.value)
                             : event.target.value,
-                    },
-                  })
-                }
-              />
-            )}
-          </label>
-        ))}
+                      },
+                    })
+                  }
+                  required={!field.optional}
+                  disabled={pending}
+                >
+                  <option value="">
+                    {field.optional ? "Sin asignar" : "Selecciona una opción"}
+                  </option>
+                  {field.options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  disabled={pending}
+                  type={field.type ?? "text"}
+                  required={
+                    field.type === "checkbox"
+                      ? field.key === "confirmado"
+                      : !field.optional
+                  }
+                  checked={
+                    field.type === "checkbox"
+                      ? Boolean(action.body[field.key])
+                      : undefined
+                  }
+                  value={
+                    field.type === "checkbox"
+                      ? undefined
+                      : String(action.body[field.key] ?? "")
+                  }
+                  onChange={(event) =>
+                    onChange({
+                      ...action,
+                      body: {
+                        ...action.body,
+                        [field.key]:
+                          field.type === "checkbox"
+                            ? event.target.checked
+                            : field.type === "number"
+                              ? Number(event.target.value)
+                              : event.target.value,
+                      },
+                    })
+                  }
+                />
+              )}
+            </label>
+          ),
+        )}
         {children}
         {error && (
           <p className={styles.error} role="alert">

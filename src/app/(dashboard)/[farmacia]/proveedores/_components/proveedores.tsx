@@ -4,6 +4,7 @@ import { Pencil, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import g from "@/components/gestion.module.css";
 import { Modal } from "@/components/ui/modal";
 import { enviar } from "@/lib/client-api";
@@ -86,7 +87,10 @@ export function Proveedores({ proveedores }: { proveedores: Proveedor[] }) {
     <section className="pos-shell">
       <header className="pos-header">
         <div>
-          <h1>Proveedores</h1>
+          <h1>
+            Proveedores
+            <AyudaModulo modulo="proveedores" />
+          </h1>
           <span>
             Directorio de droguerías y laboratorios que abastecen la farmacia.
             Se usan en compras, rechazos y devoluciones.

@@ -151,7 +151,7 @@
   flex-shrink: 0;
 }
 .logo {
-  width: 180px;
+  width: 128px;
   height: auto;
   filter: brightness(0) invert(1);
 }
@@ -320,6 +320,10 @@
   min-height: calc(100svh - var(--navbar-height));
   padding: 40px 32px;
 }
+.main:has([data-pos-workspace]) {
+  --pos-page-padding-block: 12px;
+  padding: var(--pos-page-padding-block) clamp(12px, 2vw, 28px);
+}
 .mobileSidebar {
   position: fixed;
   inset: var(--navbar-height) auto 0 0;
@@ -373,7 +377,7 @@
     gap: 8px;
   }
   .logo {
-    width: 140px;
+    width: 112px;
   }
   .navbarStart {
     gap: 8px;
@@ -397,7 +401,7 @@
     gap: 8px;
   }
   .logo {
-    width: 140px;
+    width: 112px;
   }
   .navbarStart {
     display: grid;
@@ -410,11 +414,15 @@
   }
   .mobileTrigger {
     display: inline-flex;
-    grid-column: 2;
+    grid-column: 1;
     grid-row: 1 / span 2;
   }
+  .brand {
+    grid-column: 2;
+    grid-row: 1;
+  }
   .activePharmacy {
-    grid-column: 1;
+    grid-column: 2;
     grid-row: 2;
     padding: 0;
     border: 0;

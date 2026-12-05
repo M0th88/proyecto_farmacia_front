@@ -7,6 +7,7 @@ import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { expiryDay } from "@/lib/fefo";
 import { registrarRecepcionFrio } from "@/lib/inventario/cadena-de-frio";
 import { requireBranch } from "@/lib/private/branch-access";
+import { exigirUbicacionActiva } from "@/lib/private/configuracion-almacen";
 import {
   registrarMovimientoStock,
   verificarClasificacion,
@@ -85,9 +86,7 @@ export async function receiveFefoTx(
       const product = await tx.medicamento.findUnique({
         where: { id: input.medicamentoId },
       });
-      const location = await tx.ubicacionInventario.findUnique({
-        where: { id: input.ubicacionId },
-      });
+      const location = await exigirUbicacionActiva(tx, input.ubicacionId);
       if (!product?.activo || !location?.sucursalId)
         throw new Error(
           "Selecciona producto activo y ubicación con sucursal asignada.",

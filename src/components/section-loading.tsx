@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import styles from "./section-loading.module.css";
 import { Skeleton } from "./ui/skeleton";
 
 export function LoadingLines() {
@@ -17,7 +18,9 @@ export function LoadingMetrics({ labels }: { labels: readonly string[] }) {
       {labels.map((label) => (
         <div key={label}>
           <small>{label}</small>
-          <Skeleton style={{ width: 64, height: 32, marginTop: 8 }} />
+          <Skeleton
+            style={{ width: "min(64px, 100%)", height: 32, marginTop: 8 }}
+          />
         </div>
       ))}
     </div>
@@ -28,14 +31,16 @@ export function LoadingPanel({
   title,
   children,
 }: {
-  title: string;
+  title?: string;
   children?: ReactNode;
 }) {
   return (
-    <section className="pos-panel">
-      <header className="pos-title">
-        <h2>{title}</h2>
-      </header>
+    <section className={`pos-panel ${styles.panel}`}>
+      {title && (
+        <header className="pos-title">
+          <h2>{title}</h2>
+        </header>
+      )}
       {children ?? <LoadingLines />}
     </section>
   );
@@ -56,13 +61,18 @@ export function SectionLoading({
       aria-label={title ? `Cargando ${title}` : "Cargando farmacia"}
     >
       <header className="pos-header">
-        {title ? (
-          <h1>{title}</h1>
-        ) : (
-          <Skeleton style={{ width: "min(240px, 65%)", height: 28 }} />
-        )}
+        <div style={{ width: "100%" }}>
+          {title ? (
+            <h1>{title}</h1>
+          ) : (
+            <Skeleton
+              style={{ width: "min(240px, 65%)", height: 28, marginBottom: 8 }}
+            />
+          )}
+          <Skeleton style={{ width: "min(440px, 82%)" }} />
+        </div>
       </header>
-      {children ?? <Skeleton style={{ width: "min(400px, 90%)" }} />}
+      {children ?? <LoadingPanel />}
     </section>
   );
 }

@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { type Pharmacy, pharmacies } from "@/lib/auth/pharmacies";
 import {
   canAccessSection,
@@ -20,6 +20,21 @@ import {
   type PrivatePermission,
 } from "@/lib/private/permissions";
 import styles from "./app-shell.module.css";
+
+function EnlaceMenu({ children, ...props }: ComponentProps<typeof Link>) {
+  const [intencion, setIntencion] = useState(false);
+  return (
+    <Link
+      {...props}
+      prefetch={intencion ? null : false}
+      onMouseEnter={() => setIntencion(true)}
+      onFocus={() => setIntencion(true)}
+      onTouchStart={() => setIntencion(true)}
+    >
+      {children}
+    </Link>
+  );
+}
 
 const shortcuts = [{ label: "Panel", href: "/panel", icon: House }] as const;
 
@@ -156,7 +171,7 @@ export function SidebarNav({
       <ul className={styles.sidebarList}>
         {shortcuts.filter(canOpen).map(({ label, href, icon: Icon }) => (
           <li key={href}>
-            <Link
+            <EnlaceMenu
               href={`/${pharmacy}${href}`}
               className={styles.sidebarLink}
               aria-current={isActive(href) ? "page" : undefined}
@@ -164,7 +179,7 @@ export function SidebarNav({
             >
               <Icon size={18} aria-hidden="true" />
               {label}
-            </Link>
+            </EnlaceMenu>
           </li>
         ))}
         {visibleGroups.map(({ label, icon: Icon, links }) => (
@@ -185,14 +200,14 @@ export function SidebarNav({
               <ul className={styles.sidebarGroupList}>
                 {links.map(({ href, label }) => (
                   <li key={href}>
-                    <Link
+                    <EnlaceMenu
                       href={`/${pharmacy}${href}`}
                       className={styles.sidebarLink}
                       aria-current={isActive(href) ? "page" : undefined}
                       onNavigate={onNavigate}
                     >
                       {label}
-                    </Link>
+                    </EnlaceMenu>
                   </li>
                 ))}
               </ul>

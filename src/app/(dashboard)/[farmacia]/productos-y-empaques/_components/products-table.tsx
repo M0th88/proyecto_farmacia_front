@@ -2,10 +2,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Barcode } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import styles from "@/components/admin-table.module.css";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { DataTable } from "@/components/data-table";
 import { DeleteRecordDialog } from "@/components/delete-record-dialog";
 import { usePharmacy } from "@/components/pharmacy-provider";
@@ -27,7 +29,12 @@ import {
 } from "../actions";
 import { NewProductDialog } from "./new-product-dialog";
 import { ProductMetrics } from "./product-metrics";
-import { ProductRecordDialog } from "./product-record-dialog";
+
+const ProductRecordDialog = dynamic(
+  () =>
+    import("./product-record-dialog").then((mod) => mod.ProductRecordDialog),
+  { loading: () => <p role="status">Abriendo ficha...</p> },
+);
 
 export const productHeaders = [
   "Estado",
@@ -177,6 +184,9 @@ export function ProductsTable({
     <section className={styles.page}>
       <h1 className={styles.title}>
         {otros ? "Otros Productos" : "Productos y Empaques"}
+        <AyudaModulo
+          modulo={otros ? "otros-productos" : "productos-y-empaques"}
+        />
       </h1>
       <DataTable<ProductRow>
         columns={actionColumns}

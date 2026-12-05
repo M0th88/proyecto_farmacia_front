@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { z } from "zod";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { registrarEvento } from "@/lib/auditoria/eventos";
 import { requirePharmacySection } from "@/lib/auth/pharmacy-permissions";
 import {
@@ -104,7 +105,10 @@ export default async function LibroControladosPage({
     <section className="pos-shell">
       <header className="pos-header">
         <div>
-          <h1>Libro de Controlados</h1>
+          <h1>
+            Libro de Controlados
+            <AyudaModulo modulo="libro-controlados" />
+          </h1>
           <span>{leyendaSimulacion}</span>
         </div>
       </header>

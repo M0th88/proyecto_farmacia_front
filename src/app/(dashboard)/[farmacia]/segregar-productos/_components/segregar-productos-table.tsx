@@ -12,6 +12,7 @@ import {
 import { useState } from "react";
 import { flushSync } from "react-dom";
 import styles from "@/components/admin-table.module.css";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { CuarentenaNav } from "@/components/cuarentena-nav";
 import { DataTable } from "@/components/data-table";
 import { EtiquetaExistencia } from "@/components/etiqueta-existencia";
@@ -169,7 +170,10 @@ export function SegregarProductosTable() {
     <section className={styles.page}>
       <header className="pos-header">
         <div>
-          <h1>Segregar Productos</h1>
+          <h1>
+            Segregar Productos
+            <AyudaModulo modulo="segregar-productos" />
+          </h1>
           <span>
             Revisa las existencias y separa las que no deben dispensarse:
             envíalas a cuarentena transitoria o sanitaria, o registra el retiro

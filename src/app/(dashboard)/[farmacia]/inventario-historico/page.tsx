@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { connection } from "next/server";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { requirePharmacySection } from "@/lib/auth/pharmacy-permissions";
 import {
   type PharmacyParams,
@@ -75,7 +76,10 @@ export default async function InventarioHistoricoPage({
     <section className="pos-shell">
       <header className="pos-header">
         <div>
-          <h1>Inventario Histórico</h1>
+          <h1>
+            Inventario Histórico
+            <AyudaModulo modulo="inventario-historico" />
+          </h1>
           <span>
             Cada entrada, salida y ajuste de stock con su lote, motivo y
             responsable. Trazabilidad completa para auditorías.

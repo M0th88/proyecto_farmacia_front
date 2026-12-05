@@ -2,7 +2,7 @@ import { Settings } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import styles from "@/components/admin-table.module.css";
-import { SectionLoading } from "@/components/section-loading";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { isSuperAdmin } from "@/lib/auth/identity";
 import { pharmacies } from "@/lib/auth/pharmacies";
 import {
@@ -12,6 +12,7 @@ import {
 import { requirePharmacyUser } from "@/lib/auth/session";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { ProfilePhotoForm } from "./_components/profile-photo-form";
+import ProfileLoading from "./loading";
 import profileStyles from "./mi-perfil.module.css";
 
 export const instant = false;
@@ -40,7 +41,10 @@ async function ProfileContent({ params }: PharmacyParams) {
 
   return (
     <section className={`${styles.page} ${profileStyles.page}`}>
-      <h1 className={styles.title}>Mi perfil</h1>
+      <h1 className={styles.title}>
+        Mi perfil
+        <AyudaModulo modulo="mi-perfil" />
+      </h1>
       <div className={`${styles.card} ${profileStyles.card}`}>
         <ProfilePhotoForm
           name={name}
@@ -71,7 +75,7 @@ async function ProfileContent({ params }: PharmacyParams) {
 
 export default function ProfilePage({ params }: PharmacyParams) {
   return (
-    <Suspense fallback={<SectionLoading />}>
+    <Suspense fallback={<ProfileLoading />}>
       <ProfileContent params={params} />
     </Suspense>
   );

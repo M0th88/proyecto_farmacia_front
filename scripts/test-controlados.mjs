@@ -63,6 +63,7 @@ const existencias = new Map([
 ]);
 const saldos = { 100: 1, 200: 2 };
 const tx = {
+  eventoAuditoria: { create: async () => ({ id: 1 }) },
   medicamento: { findUnique: async ({ where }) => meds.get(where.id) },
   movimientoStock: { create: async () => ({ id: ++movimiento }) },
   lote: {
@@ -118,7 +119,7 @@ const tx = {
       registros.push(r);
       return r;
     },
-    updateMany: async ({ where, data }) => {
+    updateManyAndReturn: async ({ where, data }) => {
       const filas = registros.filter(
         (r) =>
           r.sucursalId === where.sucursalId &&
@@ -126,7 +127,7 @@ const tx = {
           !r.firmadoEn,
       );
       for (const r of filas) Object.assign(r, data);
-      return { count: filas.length };
+      return filas.map(({ id }) => ({ id }));
     },
   },
 };
@@ -134,6 +135,10 @@ let movimiento = 0;
 const db = { ...tx, $transaction: async (fn) => fn(tx) };
 const deps = {
   "server-only": {},
+  "@/lib/auditoria/eventos": load("../src/lib/auditoria/eventos.ts", {
+    "server-only": {},
+    "@/lib/types/auditoria": load("../src/lib/types/auditoria.ts"),
+  }),
   "@/generated/privada/client": {
     Prisma: { TransactionIsolationLevel: { Serializable: "Serializable" } },
   },
@@ -150,6 +155,7 @@ const { ejecutarRecepcion } = load("../src/lib/private/fefo-inventory.ts", {
   ...deps,
   "@/lib/fefo": {},
   "@/lib/private/branch-access": {},
+  "@/lib/private/configuracion-almacen": {},
   "@/lib/private/controlados": libro,
   "@/lib/inventario/cadena-de-frio": {},
   "@/lib/private/stock-dates": {},

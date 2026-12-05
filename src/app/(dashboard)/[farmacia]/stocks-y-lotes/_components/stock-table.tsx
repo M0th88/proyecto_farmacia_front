@@ -1,9 +1,11 @@
 "use client";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ClipboardCheck, Tags } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useState } from "react";
 import styles from "@/components/admin-table.module.css";
+import { AyudaModulo } from "@/components/ayuda-modulo";
 import { DataTable } from "@/components/data-table";
 import { usePharmacy } from "@/components/pharmacy-provider";
 import { RecordActions } from "@/components/record-actions";
@@ -16,8 +18,12 @@ import type {
 import { listStock, type StockPage, stockQueryKey } from "../actions";
 import { NewStockDialog } from "./new-stock-dialog";
 import { StockMetrics } from "./stock-metrics";
-import { StockRecordDialog } from "./stock-record-dialog";
 import statusStyles from "./stock-status.module.css";
+
+const StockRecordDialog = dynamic(
+  () => import("./stock-record-dialog").then((mod) => mod.StockRecordDialog),
+  { loading: () => <p role="status">Abriendo ficha...</p> },
+);
 
 const formatDate = (value: string | null) =>
   value ? stockDate(new Date(value)).split("-").reverse().join("/") : "—";
@@ -117,7 +123,10 @@ export function StockTable({
   ];
   return (
     <section className={styles.page}>
-      <h1 className={styles.title}>Stocks y Lotes</h1>
+      <h1 className={styles.title}>
+        Stocks y Lotes
+        <AyudaModulo modulo="stocks-y-lotes" />
+      </h1>
       <DataTable<StockRow>
         columns={actionColumns}
         queryKey={[...stockQueryKey, currentUserId]}
