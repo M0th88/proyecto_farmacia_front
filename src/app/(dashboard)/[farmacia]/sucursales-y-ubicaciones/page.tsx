@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { requirePharmacySection } from "@/lib/auth/pharmacy-permissions";
 import {
@@ -26,14 +27,19 @@ async function Contenido({ params }: PharmacyParams) {
   );
   if (farmacia === "asistencial")
     return (
-      <EmptyPrivateSection
-        params={params}
-        title="Sucursales y Ubicaciones"
-        description={descripcionAlmacen}
-        planned={[
-          "Configurar las sucursales de Asistencial y asignarles sus bodegas y demás ubicaciones.",
-        ]}
-      />
+      <>
+        <EmptyPrivateSection
+          params={params}
+          title="Sucursales y Ubicaciones"
+          description={descripcionAlmacen}
+          planned={[
+            "Configurar las sucursales de Asistencial y asignarles sus bodegas y demás ubicaciones.",
+          ]}
+        />
+        <Link href="/asistencial/cadena-de-frio">
+          Registrar ubicaciones y equipos de frío
+        </Link>
+      </>
     );
   if (branchScope(user) === 0)
     return <SinPermiso texto={branchAssignmentMessage} />;

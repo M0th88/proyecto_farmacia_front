@@ -64,6 +64,11 @@ model CategoriaMedicamento {
 }
 
 model Medicamento {
+  frioMinimo Float?
+  frioMaximo Float?
+  frioReferencia String?
+  frioConfiguradoPor Int?
+  frioConfiguradoEn DateTime?
   id Int @id @default(autoincrement())
 
   codigoCatalogo String? @unique
@@ -80,6 +85,10 @@ model Medicamento {
 
   precioVenta    Decimal?       @db.Decimal(12, 2)
   condicionVenta CondicionVenta @default(SIN_CLASIFICAR)
+  controlLegal           ControlLegal @default(PENDIENTE)
+  controlFuente         String?
+  controlRevisadoPor     Int?
+  controlRevisadoEn      DateTime?
   stockMinimo    Int            @default(0)
 
   activo Boolean @default(true)
@@ -236,6 +245,7 @@ model DetalleVenta {
 }
 
 model UbicacionInventario {
+  equipoFrio EquipoFrio?
   id Int @id @default(autoincrement())
 
   nombre String
@@ -250,6 +260,7 @@ model UbicacionInventario {
 }
 
 model Stock {
+  lecturasFrio LecturaFrio[]
   id Int @id @default(autoincrement())
 
   cantidadBloqueada Int              @default(0)
@@ -271,6 +282,8 @@ model Stock {
 }
 
 model CasoCuarentena {
+  incidenteFrioId Int?
+  incidenteFrio IncidenteFrio? @relation(fields: [incidenteFrioId], references: [id], onDelete: Restrict)
   id               Int       @id @default(autoincrement())
   stockId          Int
   stock            Stock     @relation(fields: [stockId], references: [id])
@@ -286,6 +299,74 @@ model CasoCuarentena {
 
   @@index([tipo, resueltoEn])
   @@index([stockId])
+  @@index([incidenteFrioId])
+}
+
+model EquipoFrio {
+  id          Int      @id @default(autoincrement())
+  ubicacionId Int      @unique
+  nombre      String
+  minima      Float
+  maxima      Float
+  creadoEn    DateTime @default(now())
+  creadoPor   Int
+  ubicacion   UbicacionInventario @relation(fields: [ubicacionId], references: [id], onDelete: Restrict)
+  lecturas    LecturaFrio[]
+  incidentes  IncidenteFrio[]
+}
+
+model LecturaFrio {
+  id           Int      @id @default(autoincrement())
+  equipoId     Int
+  incidenteId  Int?
+  stockId      Int?
+  origen       String
+  minima       Float
+  maxima       Float
+  limiteMinimo Float
+  limiteMaximo Float
+  fueraDeRango Boolean
+  referencia   String
+  observadaEn  DateTime
+  registradaEn DateTime @default(now())
+  registradaPor Int
+  clave        String?  @unique
+  equipo       EquipoFrio @relation(fields: [equipoId], references: [id], onDelete: Restrict)
+  incidente    IncidenteFrio? @relation(fields: [incidenteId], references: [id], onDelete: Restrict)
+  stock        Stock? @relation(fields: [stockId], references: [id], onDelete: Restrict)
+
+  @@index([equipoId, origen, observadaEn])
+  @@index([incidenteId])
+}
+
+model IncidenteFrio {
+  id           Int       @id @default(autoincrement())
+  equipoId     Int
+  origen       String
+  motivo       String
+  creadoEn     DateTime  @default(now())
+  creadoPor    Int
+  resueltoEn   DateTime?
+  equipo       EquipoFrio @relation(fields: [equipoId], references: [id], onDelete: Restrict)
+  lecturas     LecturaFrio[]
+  cuarentenas  CasoCuarentena[]
+  decisiones   DecisionFrio[]
+
+  @@index([equipoId, resueltoEn])
+}
+
+model DecisionFrio {
+  id          Int      @id @default(autoincrement())
+  incidenteId Int
+  decision    String
+  motivo      String
+  respaldo    String
+  usuarioId   Int
+  creadaEn    DateTime @default(now())
+  clave       String   @unique
+  incidente   IncidenteFrio @relation(fields: [incidenteId], references: [id], onDelete: Restrict)
+
+  @@index([incidenteId])
 }
 
 model MovimientoStock {
@@ -302,6 +383,7 @@ model MovimientoStock {
   loteId Int
 
   lote Lote @relation(fields: [loteId], references: [id])
+  registroControlado RegistroControlado?
 
   creadoEn DateTime @default(now())
 
@@ -323,9 +405,12 @@ model Sucursal {
   usuarios         Usuario[]
   recetas          Receta[]
   rechazosReceta   RechazoReceta[]
+  registrosControlados RegistroControlado[]
 }
 
 model RevisionInventario {
+  evidenciaFrio Json?
+  referenciaRecepcion  String?
   id                   Int       @id @default(autoincrement())
   medicamentoId        Int
   ubicacionId          Int
@@ -425,15 +510,32 @@ model RechazoReceta {
   @@index([sucursalId, creadaEn])
 }
 
+enum ControlLegal {
+  PENDIENTE
+  NO_CONTROLADO
+  PSICOTROPICO
+  ESTUPEFACIENTE
+}
+
+model OperacionRecepcion {
+  clave     String   @id
+  huella    String
+  resultado Json
+  creadaEn  DateTime @default(now())
+}
+
 enum TipoRegistroControlado {
   APERTURA
   ENTRADA
   SALIDA
   AJUSTE
+  DESTRUCCION
+  ROBO
+  PERDIDA
 }
 
-/// Libro oficial digital de estupefacientes y psicotrópicos. El saldo es el
-/// del libro; se compara con el stock real para detectar descuadres.
+/// Libro de controlados de la simulación. Los registros anteriores conservan
+/// su saldo histórico sin imputarlo a una sucursal.
 model RegistroControlado {
   id            Int                    @id @default(autoincrement())
   medicamentoId Int
@@ -448,12 +550,22 @@ model RegistroControlado {
   firmadoPor    Int?
   firmadoEn     DateTime?
   creadoEn      DateTime               @default(now())
+  sucursalId    Int?
+  clase         ControlLegal?
+  movimientoStockId Int? @unique
+  referencia    String?
+  claveOperacion String? @unique
+  huellaOperacion String?
 
   medicamento Medicamento @relation(fields: [medicamentoId], references: [id])
   receta      Receta?     @relation(fields: [recetaId], references: [id])
   venta       Venta?      @relation(fields: [ventaId], references: [id])
+  sucursal    Sucursal?   @relation(fields: [sucursalId], references: [id], onDelete: Restrict)
+  movimientoStock MovimientoStock? @relation(fields: [movimientoStockId], references: [id], onDelete: Restrict)
 
   @@index([medicamentoId, id])
+  @@index([sucursalId, medicamentoId, id])
+  @@index([sucursalId, creadoEn])
   @@index([firmadoEn])
 }
 

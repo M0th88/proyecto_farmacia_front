@@ -74,7 +74,6 @@ export function PuntoDeVentaPrivada({
     [],
   );
   const [preparing, setPreparing] = useState<DocumentoVenta | null>(null);
-  const [operation, setOperation] = useState<"VENTA" | "DISPENSACION">("VENTA");
   const [productos, setProductos] = useState<Producto[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [busqueda, setBusqueda] = useState("");
@@ -658,22 +657,6 @@ export function PuntoDeVentaPrivada({
             <legend>Descuento, documento y pago</legend>
             <div className="pos-pay">
               <label>
-                Tipo de operación
-                <select
-                  value={operation}
-                  onChange={(event) =>
-                    setOperation(
-                      event.target.value === "DISPENSACION"
-                        ? "DISPENSACION"
-                        : "VENTA",
-                    )
-                  }
-                >
-                  <option value="VENTA">Venta</option>
-                  <option value="DISPENSACION">Dispensación</option>
-                </select>
-              </label>
-              <label>
                 Descuento (CLP)
                 <input
                   type="number"
@@ -846,7 +829,6 @@ export function PuntoDeVentaPrivada({
             }))}
             metodoPago={pago}
             recibido={pago === "EFECTIVO" ? Number(recibido) : undefined}
-            tipoOperacion={operation}
             documento={preparing}
             recetaIds={recetaIdsEnviadas}
             clienteRut={convenio?.rut}

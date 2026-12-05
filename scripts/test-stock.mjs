@@ -499,6 +499,9 @@ const editService = load("../src/lib/private/edit-stock-fefo.ts", {
   },
   "./stock-dates": dates,
   "@/lib/private/branch-access": branchAccess,
+  "@/lib/private/controlados": {
+    registrarMovimientoStock: (tx, data) => tx.movimientoStock.create({ data }),
+  },
 });
 const stockTypes = load("../src/lib/types/stock-y-lotes.ts");
 const route = load("../src/app/api/[farmacia]/stock-y-lotes/_privada.ts", {

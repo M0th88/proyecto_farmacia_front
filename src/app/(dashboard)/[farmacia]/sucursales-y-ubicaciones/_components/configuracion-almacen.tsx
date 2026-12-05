@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import styles from "@/components/admin-table.module.css";
@@ -11,6 +12,7 @@ import {
   InventarioActionDialog,
 } from "@/components/inventario-action-dialog";
 import { Button } from "@/components/ui/button";
+import buttons from "@/components/ui/ui.module.css";
 import { enviar } from "@/lib/client-api";
 import type { Branch } from "@/lib/types/fefo-control";
 import layout from "./configuracion-almacen.module.css";
@@ -21,6 +23,7 @@ type Ubicacion = {
   nombre: string;
   tipo: string;
   sucursalId: number | null;
+  equipoFrio: { nombre: string } | null;
 };
 
 type Configuracion = {
@@ -33,12 +36,13 @@ type Configuracion = {
 const encabezados = {
   sucursales: [
     "Sucursal",
+    "Ubicaciones",
     "Alertas",
     "Excepciones FEFO",
     "Reingreso",
     "Acciones",
   ],
-  ubicaciones: ["Ubicación", "Tipo", "Sucursal", "Acciones"],
+  ubicaciones: ["Ubicación", "Tipo", "Sucursal", "Equipo de frío", "Acciones"],
 };
 
 type Seccion = keyof typeof encabezados;
@@ -158,7 +162,13 @@ function sucursalAction(sucursal?: Branch): Action {
   };
 }
 
-function ubicacionAction(sucursales: Branch[], ubicacion?: Ubicacion): Action {
+function ubicacionAction(
+  sucursales: Branch[],
+  {
+    ubicacion,
+    sucursalId,
+  }: { ubicacion?: Ubicacion; sucursalId?: number } = {},
+): Action {
   return {
     title: ubicacion
       ? `Asignar sucursal a ${ubicacion.nombre}`
@@ -167,7 +177,7 @@ function ubicacionAction(sucursales: Branch[], ubicacion?: Ubicacion): Action {
       ...(ubicacion
         ? { accion: "UBICACION", ubicacionId: ubicacion.id }
         : { accion: "CREAR_UBICACION", nombre: "", tipo: "BODEGA" }),
-      sucursalId: "",
+      sucursalId: sucursalId ?? "",
     },
     fields: [
       ...(!ubicacion
@@ -258,6 +268,13 @@ export function ConfiguracionAlmacen() {
   const sucursalesPorId = new Map(
     sucursales.map((item) => [item.id, item.nombre]),
   );
+  const cantidadPorSucursal = new Map<number, number>();
+  for (const { sucursalId } of ubicaciones)
+    if (sucursalId !== null)
+      cantidadPorSucursal.set(
+        sucursalId,
+        (cantidadPorSucursal.get(sucursalId) ?? 0) + 1,
+      );
 
   function abrir(nuevaAccion: Action) {
     cambio.reset();
@@ -283,6 +300,7 @@ export function ConfiguracionAlmacen() {
                   <td>
                     <strong>{sucursal.nombre}</strong>
                   </td>
+                  <td>{cantidadPorSucursal.get(sucursal.id) ?? 0}</td>
                   <td>{sucursal.alertasDias.join(", ")} días</td>
                   <td>
                     {sucursal.permiteExcepcion
@@ -302,6 +320,21 @@ export function ConfiguracionAlmacen() {
                           onClick={() => abrir(sucursalAction(sucursal))}
                         >
                           Configurar
+                        </Button>
+                      )}
+                      {puedeConfigurar && (
+                        <Button
+                          variant="outline"
+                          aria-label={`Añadir ubicación a ${sucursal.nombre}`}
+                          onClick={() =>
+                            abrir(
+                              ubicacionAction(sucursales, {
+                                sucursalId: sucursal.id,
+                              }),
+                            )
+                          }
+                        >
+                          Añadir ubicación
                         </Button>
                       )}
                       {puedeEliminar && (
@@ -329,14 +362,22 @@ export function ConfiguracionAlmacen() {
       <AlmacenSection
         id="ubicaciones"
         action={
-          puedeConfigurar && (
-            <Button
-              disabled={!sucursales.length}
-              onClick={() => abrir(ubicacionAction(sucursales))}
+          <div className={layout.sectionActions}>
+            <Link
+              href="/privada/cadena-de-frio"
+              className={`${buttons.button} ${buttons.outline}`}
             >
-              Nueva ubicación
-            </Button>
-          )
+              Configurar cadena de frío
+            </Link>
+            {puedeConfigurar && (
+              <Button
+                disabled={!sucursales.length}
+                onClick={() => abrir(ubicacionAction(sucursales))}
+              >
+                Nueva ubicación
+              </Button>
+            )}
+          </div>
         }
       >
         {puedeConfigurar && !sucursales.length && (
@@ -363,6 +404,7 @@ export function ConfiguracionAlmacen() {
                       ? sucursalesPorId.get(ubicacion.sucursalId)
                       : "Sin sucursal asignada"}
                   </td>
+                  <td>{ubicacion.equipoFrio?.nombre ?? "—"}</td>
                   <td>
                     <div className={styles.inline}>
                       {puedeConfigurar && !ubicacion.sucursalId && (
@@ -370,7 +412,7 @@ export function ConfiguracionAlmacen() {
                           variant="outline"
                           disabled={!sucursales.length}
                           onClick={() =>
-                            abrir(ubicacionAction(sucursales, ubicacion))
+                            abrir(ubicacionAction(sucursales, { ubicacion }))
                           }
                         >
                           Asignar

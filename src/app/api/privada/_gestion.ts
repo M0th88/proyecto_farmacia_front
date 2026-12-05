@@ -2,9 +2,11 @@ import "server-only";
 import type { z } from "zod";
 import { Prisma } from "@/generated/privada/client";
 import { canOperate } from "@/lib/fefo";
+import { CadenaFrioError } from "@/lib/inventario/cadena-de-frio";
 import { AbastecimientoError } from "@/lib/private/abastecimiento";
 import { currentPrivateUser } from "@/lib/private/auth";
 import { BranchAccessError } from "@/lib/private/branch-access";
+import { LibroError } from "@/lib/private/controlados";
 
 type Usuario = NonNullable<Awaited<ReturnType<typeof currentPrivateUser>>>;
 
@@ -40,7 +42,11 @@ export function ruta<S extends z.ZodType>(
       return await handler(parsed.data, user, request);
     } catch (e) {
       if (e instanceof BranchAccessError) return e.toResponse();
-      if (e instanceof AbastecimientoError)
+      if (
+        e instanceof AbastecimientoError ||
+        e instanceof LibroError ||
+        e instanceof CadenaFrioError
+      )
         return Response.json({ error: e.message }, { status: 409 });
       if (e instanceof Prisma.PrismaClientKnownRequestError) {
         if (e.code === "P2002")

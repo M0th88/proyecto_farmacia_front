@@ -3,6 +3,7 @@ import {
   DispensacionError,
   recibirRemesa,
 } from "@/lib/asistencial/dispensacion";
+import { CadenaFrioError } from "@/lib/inventario/cadena-de-frio";
 import { remesaSchema } from "@/lib/validation/dispensacion";
 import { datosInvalidos, usuarioAsistencial } from "../_auth";
 
@@ -13,9 +14,12 @@ export async function POST(request: Request) {
   if (!parsed.success) return datosInvalidos(parsed.error.issues);
   try {
     const r = await recibirRemesa(parsed.data, auth.user.id);
-    return Response.json({ id: r.id }, { status: 201 });
+    return Response.json(
+      { id: r.id, enCuarentena: r.enCuarentena },
+      { status: 201 },
+    );
   } catch (e) {
-    if (e instanceof DispensacionError)
+    if (e instanceof DispensacionError || e instanceof CadenaFrioError)
       return Response.json({ error: e.message }, { status: 409 });
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2034")
       return Response.json(

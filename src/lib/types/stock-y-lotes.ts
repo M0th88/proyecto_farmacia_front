@@ -105,6 +105,8 @@ export type StockOptions = {
     id: number;
     nombre: string;
     codigoBarra: string | null;
+    frioMinimo?: number | null;
+    frioMaximo?: number | null;
     lotes: {
       numeroLote: string;
       fechaFabricacion: string;

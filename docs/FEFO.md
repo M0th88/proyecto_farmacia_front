@@ -2,7 +2,7 @@
 
 ## Rutas y operación
 
-- `/privada/punto-de-venta`: seleccionar sucursal, presentación, cantidades y pago; **Preparar lotes** muestra la asignación FEFO y los faltantes. Confirmar físicamente número de lote y cantidad de cada fila antes de registrar. Venta y dispensación conservan los mismos controles de condición de venta.
+- En `/privada/punto-de-venta`, selecciona la sucursal, las presentaciones, las cantidades y el pago. **Preparar lotes** muestra la asignación FEFO y los faltantes. Confirma físicamente el número de lote y la cantidad de cada fila antes de registrar la venta. El historial conserva el tipo de operación original de cada registro.
 - `/privada/stocks-y-lotes`: se conserva la tabla existente con búsqueda, ordenación, carga progresiva, virtualización, acciones y métricas. **Añadir stock** abre el modal de recepción con producto/presentación, ubicación/sucursal, lote, rótulo de vencimiento, precisión, fabricación, recepción y cantidad.
 - `/privada/sucursales-y-ubicaciones`: alta de sucursales, configuración de alertas y procedimientos FEFO, alta de ubicaciones y asignación de ubicaciones existentes sin sucursal. Acceso desde Almacén, Auditoría FEFO y el formulario de recepción. Las dos rutas anteriores redirigen a esta página.
 - `/privada/auditoria-fefo`: conciliación histórica, bloqueos, próximos vencimientos, lista de retiro físico, traspasos, revisiones y trazabilidad por lote. Acceso desde Reportes Generales y Stocks y Lotes. La ruta anterior `/privada/stocks-y-lotes/control-fefo` redirige a Auditoría FEFO.

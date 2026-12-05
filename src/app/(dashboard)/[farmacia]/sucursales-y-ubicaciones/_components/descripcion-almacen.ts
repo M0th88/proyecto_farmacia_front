@@ -1,2 +1,2 @@
 export const descripcionAlmacen =
-  "Una sucursal es un local de la farmacia. Una ubicación es un espacio dentro de ese local, como una bodega o una vitrina, donde se guarda el stock.";
+  "Una sucursal es un local de la farmacia y puede tener varias ubicaciones. Una ubicación es un espacio dentro de ese local donde se guarda el stock.";

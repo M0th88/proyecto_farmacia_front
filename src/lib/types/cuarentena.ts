@@ -15,6 +15,7 @@ export type ExistenciaCuarentena = {
 };
 
 export type CasoCuarentena = {
+  incidenteFrioId?: number | null;
   id: number;
   cantidad: number;
   motivo: string;

@@ -62,6 +62,11 @@ model CategoriaMedicamento {
 }
 
 model Medicamento {
+  frioMinimo Float?
+  frioMaximo Float?
+  frioReferencia String?
+  frioConfiguradoPor Int?
+  frioConfiguradoEn DateTime?
   id Int @id @default(autoincrement())
 
   codigoCatalogo String? @unique
@@ -206,6 +211,7 @@ model DetalleVenta {
 }
 
 model UbicacionInventario {
+  equipoFrio EquipoFrio?
   id Int @id @default(autoincrement())
 
   nombre String
@@ -218,6 +224,7 @@ model UbicacionInventario {
 }
 
 model Stock {
+  lecturasFrio LecturaFrio[]
   id Int @id @default(autoincrement())
 
   cantidadBloqueada Int              @default(0)
@@ -238,6 +245,8 @@ model Stock {
 }
 
 model CasoCuarentena {
+  incidenteFrioId Int?
+  incidenteFrio IncidenteFrio? @relation(fields: [incidenteFrioId], references: [id], onDelete: Restrict)
   id               Int       @id @default(autoincrement())
   stockId          Int
   stock            Stock     @relation(fields: [stockId], references: [id])
@@ -253,6 +262,74 @@ model CasoCuarentena {
 
   @@index([tipo, resueltoEn])
   @@index([stockId])
+  @@index([incidenteFrioId])
+}
+
+model EquipoFrio {
+  id          Int      @id @default(autoincrement())
+  ubicacionId Int      @unique
+  nombre      String
+  minima      Float
+  maxima      Float
+  creadoEn    DateTime @default(now())
+  creadoPor   Int
+  ubicacion   UbicacionInventario @relation(fields: [ubicacionId], references: [id], onDelete: Restrict)
+  lecturas    LecturaFrio[]
+  incidentes  IncidenteFrio[]
+}
+
+model LecturaFrio {
+  id           Int      @id @default(autoincrement())
+  equipoId     Int
+  incidenteId  Int?
+  stockId      Int?
+  origen       String
+  minima       Float
+  maxima       Float
+  limiteMinimo Float
+  limiteMaximo Float
+  fueraDeRango Boolean
+  referencia   String
+  observadaEn  DateTime
+  registradaEn DateTime @default(now())
+  registradaPor Int
+  clave        String?  @unique
+  equipo       EquipoFrio @relation(fields: [equipoId], references: [id], onDelete: Restrict)
+  incidente    IncidenteFrio? @relation(fields: [incidenteId], references: [id], onDelete: Restrict)
+  stock        Stock? @relation(fields: [stockId], references: [id], onDelete: Restrict)
+
+  @@index([equipoId, origen, observadaEn])
+  @@index([incidenteId])
+}
+
+model IncidenteFrio {
+  id           Int       @id @default(autoincrement())
+  equipoId     Int
+  origen       String
+  motivo       String
+  creadoEn     DateTime  @default(now())
+  creadoPor    Int
+  resueltoEn   DateTime?
+  equipo       EquipoFrio @relation(fields: [equipoId], references: [id], onDelete: Restrict)
+  lecturas     LecturaFrio[]
+  cuarentenas  CasoCuarentena[]
+  decisiones   DecisionFrio[]
+
+  @@index([equipoId, resueltoEn])
+}
+
+model DecisionFrio {
+  id          Int      @id @default(autoincrement())
+  incidenteId Int
+  decision    String
+  motivo      String
+  respaldo    String
+  usuarioId   Int
+  creadaEn    DateTime @default(now())
+  clave       String   @unique
+  incidente   IncidenteFrio @relation(fields: [incidenteId], references: [id], onDelete: Restrict)
+
+  @@index([incidenteId])
 }
 
 model MovimientoStock {

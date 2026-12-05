@@ -58,6 +58,7 @@ const groups: NavGroup[] = [
       },
       { label: "Otros Productos", href: "/otros-productos" },
       { label: "Sucursales y Ubicaciones", href: "/sucursales-y-ubicaciones" },
+      { label: "Cadena de frío", href: "/cadena-de-frio" },
       { label: "Cuarentena Sanitaria", href: "/cuarentena-sanitaria" },
       {
         label: "Cuarentena Transitoria",

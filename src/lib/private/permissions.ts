@@ -83,6 +83,7 @@ const sectionPermissions = {
   "/stocks-y-lotes": ["inventario"],
   "/otros-productos": ["inventario"],
   "/sucursales-y-ubicaciones": ["inventario"],
+  "/cadena-de-frio": ["inventario"],
   "/cuarentena-sanitaria": ["inventario"],
   "/cuarentena-transitoria": ["inventario"],
   "/segregar-productos": ["inventario"],

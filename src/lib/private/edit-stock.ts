@@ -35,6 +35,16 @@ export async function editStock(
         throw new Error(
           "La cantidad no puede quedar por debajo de las unidades en cuarentena.",
         );
+      if (stock && input.cantidad > stock.cantidad) {
+        const producto = await tx.medicamento.findUnique({
+          where: { id: lot.medicamentoId },
+          select: { frioMinimo: true },
+        });
+        if (typeof producto?.frioMinimo === "number")
+          throw new Error(
+            "Para sumar existencias refrigeradas, registra su temperatura desde Remesas.",
+          );
+      }
       await tx.lote.update({
         where: { id: lot.id },
         data: {

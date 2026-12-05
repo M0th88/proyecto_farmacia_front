@@ -323,7 +323,10 @@ export function InventarioCuarentena({ vista }: { vista: Vista }) {
                     estado.color === "rojo" &&
                     !stock.vencimientoPorVerificar;
                   const puedeResolver =
-                    caso && !caso.resueltoEn && datos.data?.puedeResolver;
+                    caso &&
+                    !caso.incidenteFrioId &&
+                    !caso.resueltoEn &&
+                    datos.data?.puedeResolver;
                   return (
                     <tr
                       key={caso?.id ?? stock.id}
@@ -431,6 +434,13 @@ export function InventarioCuarentena({ vista }: { vista: Vista }) {
                             >
                               Resolver
                             </button>
+                          )}
+                          {caso?.incidenteFrioId && (
+                            <Link
+                              href={`/${farmacia}/cadena-de-frio?incidente=${caso.incidenteFrioId}#incidente-${caso.incidenteFrioId}`}
+                            >
+                              Incidente de frío #{caso.incidenteFrioId}
+                            </Link>
                           )}
                         </div>
                       </td>

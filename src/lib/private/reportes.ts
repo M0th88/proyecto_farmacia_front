@@ -2,6 +2,7 @@ import "server-only";
 import type { PharmacyDb } from "@/lib/db/pharmacy-db";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { recetasEnSucursal } from "@/lib/private/recetas";
+import { etiquetasLibro, tipoDelta } from "@/lib/types/controlados";
 import { calcularTotales } from "@/lib/validation/punto-de-venta";
 
 export const TIPOS_REPORTE = {
@@ -36,7 +37,7 @@ export const TIPOS_REPORTE = {
     soloPrivada: true,
   },
   libro: {
-    titulo: "Libro de estupefacientes y psicotrópicos",
+    titulo: "Libro de Controlados (simulación)",
     permisos: ["controlados", "controlados_firmar"],
     usaFechas: true,
     soloPrivada: true,
@@ -505,12 +506,14 @@ async function reporteRecetas(
 async function reporteLibro(
   gte: Date,
   lt: Date,
+  sucursalId?: number,
 ): Promise<Omit<Reporte, "titulo" | "subtitulo">> {
   const registros = await prismaPrivada.registroControlado.findMany({
-    where: { creadoEn: { gte, lt } },
+    where: { creadoEn: { gte, lt }, sucursalId },
     orderBy: [{ medicamentoId: "asc" }, { id: "asc" }],
     include: {
       medicamento: { select: { nombre: true } },
+      sucursal: { select: { nombre: true } },
       receta: { select: { tipo: true, folio: true, pacienteRut: true } },
     },
   });
@@ -529,18 +532,13 @@ async function reporteLibro(
       })
     ).map((u) => [u.id, [u.nombre, u.apellido].filter(Boolean).join(" ")]),
   );
-  const tipo = {
-    APERTURA: "Apertura",
-    ENTRADA: "Entrada",
-    SALIDA: "Salida",
-    AJUSTE: "Ajuste",
-  };
   const filas = registros.map((r) => ({
     numero: r.id,
     fecha: fechaHoraChile(r.creadoEn),
     medicamento: r.medicamento.nombre,
-    tipo: tipo[r.tipo],
-    cantidad: r.tipo === "SALIDA" ? -r.cantidad : r.cantidad,
+    tipo: etiquetasLibro[r.tipo],
+    sucursal: r.sucursal?.nombre ?? "Histórico sin sucursal",
+    cantidad: tipoDelta(r.tipo, r.cantidad),
     saldo: r.saldo,
     detalle: r.receta
       ? `${r.detalle} · Receta ${r.receta.folio ?? ""} · ${r.receta.pacienteRut}`
@@ -554,6 +552,7 @@ async function reporteLibro(
       { clave: "numero", titulo: "N°", formato: "entero", ancho: 7 },
       { clave: "fecha", titulo: "Fecha", ancho: 16 },
       { clave: "medicamento", titulo: "Medicamento", ancho: 26 },
+      { clave: "sucursal", titulo: "Sucursal", ancho: 23 },
       { clave: "tipo", titulo: "Tipo", ancho: 10 },
       { clave: "cantidad", titulo: "Cantidad", formato: "entero", ancho: 10 },
       { clave: "saldo", titulo: "Saldo", formato: "entero", ancho: 9 },
@@ -582,7 +581,7 @@ export async function generarReporte(
           : tipo === "recetas"
             ? await reporteRecetas(rango.gte, rango.lt, sucursalId)
             : tipo === "libro"
-              ? await reporteLibro(rango.gte, rango.lt)
+              ? await reporteLibro(rango.gte, rango.lt, sucursalId)
               : await reporteCategorias(db, sucursalId);
   const nombreFarmacia =
     farmacia === "asistencial" ? "Farmacia Asistencial" : "Farmacia Privada";

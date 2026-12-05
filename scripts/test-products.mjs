@@ -323,6 +323,14 @@ assert.equal(page.data[0].stock, 7);
 assert.equal(page.nextPage, 1);
 let user = null;
 const route = load("../src/app/api/[farmacia]/productos/route.ts", {
+  "@/lib/auth/confirm-deletion": load("../src/lib/auth/confirm-deletion.ts", {
+    "server-only": {},
+    "./session": { getPharmacyUser: async () => user },
+    "./credentials": {
+      checkCredentials: async (_pharmacy, _email, password) =>
+        password === "prueba-catalogo" ? { userId: user.id } : {},
+    },
+  }),
   "@/lib/auth/pharmacy-route": {
     pharmacyRoute: (handler) => (request) => handler(request, "privada", db),
   },
@@ -403,11 +411,17 @@ assert.equal(
   state.fichas.find((item) => item.medicamentoId === 2).registroIsp,
   "F-TEST",
 );
-user = { rol: { nombre: "Administrador", permisos: [] } };
-assert.equal((await route.DELETE(request("DELETE", { id: 1 }))).status, 409);
+user = {
+  id: 5,
+  email: "admin@example.test",
+  rol: { nombre: "Administrador", permisos: [] },
+};
+const eliminar = (id) =>
+  route.DELETE(request("DELETE", { id, password: "prueba-catalogo" }));
+assert.equal((await eliminar(1)).status, 409);
 state.products.find((item) => item.id === 3).ventas = 1;
-assert.equal((await route.DELETE(request("DELETE", { id: 3 }))).status, 409);
-assert.equal((await route.DELETE(request("DELETE", { id: 2 }))).status, 200);
+assert.equal((await eliminar(3)).status, 409);
+assert.equal((await eliminar(2)).status, 200);
 assert.equal(
   state.products.some((item) => item.id === 2),
   false,

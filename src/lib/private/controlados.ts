@@ -1,200 +1,414 @@
 import "server-only";
+import type { z } from "zod";
 import { Prisma } from "@/generated/privada/client";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
+import {
+  clasesFiscalizadas,
+  type clasificacionControlSchema,
+  esFiscalizado,
+  type movimientoLibroSchema,
+} from "@/lib/types/controlados";
 
-/**
- * Libro oficial digital de estupefacientes y psicotrópicos.
- *
- * Cada medicamento con condición RECETA_RETENIDA o RECETA_CHEQUE lleva su
- * propio saldo. El saldo del libro solo cambia con registros del libro
- * (apertura, entradas, salidas por venta y ajustes); si el stock físico se
- * mueve por otra vía, la diferencia aparece como descuadre.
- */
 type Tx = Prisma.TransactionClient;
-export const CONDICIONES_CONTROLADAS = [
-  "RECETA_RETENIDA",
-  "RECETA_CHEQUE",
-] as const;
 
-async function stockReal(tx: Tx, medicamentoId: number) {
+export class LibroError extends Error {}
+
+export function verificarClasificacion(producto: {
+  nombre: string;
+  condicionVenta: string;
+  controlLegal: string;
+}) {
+  if (
+    (producto.condicionVenta === "RECETA_CHEQUE" &&
+      !esFiscalizado(producto.controlLegal)) ||
+    (producto.condicionVenta === "RECETA_RETENIDA" &&
+      producto.controlLegal === "PENDIENTE")
+  )
+    throw new LibroError(
+      `${producto.nombre}: revisa su clasificación en Libro de Controlados.`,
+    );
+  if (
+    esFiscalizado(producto.controlLegal) &&
+    !["RECETA_RETENIDA", "RECETA_CHEQUE"].includes(producto.condicionVenta)
+  )
+    throw new LibroError(
+      `${producto.nombre}: revisa la condición de venta en el catálogo.`,
+    );
+}
+
+function stockEnLibro(medicamentoId: number, sucursalId: number) {
+  return { lote: { medicamentoId }, ubicacion: { sucursalId } };
+}
+
+async function stockReal(tx: Tx, medicamentoId: number, sucursalId: number) {
   const r = await tx.stock.aggregate({
-    where: { lote: { medicamentoId } },
+    where: stockEnLibro(medicamentoId, sucursalId),
     _sum: { cantidad: true },
   });
   return r._sum.cantidad ?? 0;
 }
 
-async function ultimoSaldo(tx: Tx, medicamentoId: number) {
+async function ultimoSaldo(tx: Tx, medicamentoId: number, sucursalId: number) {
   const ultimo = await tx.registroControlado.findFirst({
-    where: { medicamentoId },
+    where: { medicamentoId, sucursalId },
     orderBy: { id: "desc" },
     select: { saldo: true },
   });
   return ultimo?.saldo ?? null;
 }
 
-/**
- * Anota en el libro las salidas de una venta. Debe llamarse dentro de la
- * misma transacción de la venta y después de descontar el stock.
- */
-export async function registrarSalidasControladas(
-  tx: Tx,
-  venta: { id: number; usuarioId: number },
-  detalles: {
-    medicamentoId: number;
-    loteId: number;
-    cantidad: number;
-    recetaId?: number | null;
-  }[],
-) {
-  const ids = [...new Set(detalles.map((d) => d.medicamentoId))];
-  const controlados = await tx.medicamento.findMany({
-    where: {
-      id: { in: ids },
-      condicionVenta: { in: [...CONDICIONES_CONTROLADAS] },
-    },
-    select: { id: true },
-  });
-  for (const { id } of controlados) {
-    const propios = detalles.filter((d) => d.medicamentoId === id);
-    const vendidas = propios.reduce((n, d) => n + d.cantidad, 0);
-    let saldo = await ultimoSaldo(tx, id);
-    if (saldo === null) {
-      // Primer movimiento: el libro se abre con el stock previo a la venta.
-      saldo = (await stockReal(tx, id)) + vendidas;
-      await tx.registroControlado.create({
-        data: {
-          medicamentoId: id,
-          tipo: "APERTURA",
-          cantidad: saldo,
-          saldo,
-          usuarioId: venta.usuarioId,
-          detalle: "Apertura automática con el stock previo a la primera venta",
-        },
-      });
-    }
-    for (const d of propios) {
-      saldo -= d.cantidad;
-      await tx.registroControlado.create({
-        data: {
-          medicamentoId: id,
-          tipo: "SALIDA",
-          cantidad: d.cantidad,
-          saldo,
-          loteId: d.loteId,
-          recetaId: d.recetaId ?? null,
-          ventaId: venta.id,
-          usuarioId: venta.usuarioId,
-          detalle: `Venta #${venta.id}`,
-        },
-      });
-    }
-  }
+function validarSaldo(saldo: number | null, diferencia: number) {
+  if (saldo === null)
+    throw new LibroError(
+      "Abre el libro de esta presentación en la sucursal antes de mover su stock.",
+    );
+  if (saldo + diferencia < 0 || saldo + diferencia > 2_147_483_647)
+    throw new LibroError(
+      "El saldo resultante del libro no es válido. Concilia las existencias.",
+    );
+  return saldo + diferencia;
 }
 
-export class LibroError extends Error {}
+/** Registra el movimiento de inventario y su asiento en la transacción del llamador. */
+export async function registrarMovimientoStock(
+  tx: Tx,
+  data: Prisma.MovimientoStockUncheckedCreateInput,
+  evidencia: {
+    recetaId?: number | null;
+    referencia?: string;
+    tipoBaja?: "DESTRUCCION" | "ROBO" | "PERDIDA";
+    claveOperacion?: string;
+    huellaOperacion?: string;
+    soloInventario?: boolean;
+  } = {},
+) {
+  const movimiento = await tx.movimientoStock.create({ data });
+  if (!data.cantidad || evidencia.soloInventario) return;
+  const { medicamento } = await tx.lote.findUniqueOrThrow({
+    where: { id: data.loteId },
+    select: {
+      medicamento: {
+        select: {
+          id: true,
+          nombre: true,
+          controlLegal: true,
+          condicionVenta: true,
+        },
+      },
+    },
+  });
+  verificarClasificacion(medicamento);
+  if (!esFiscalizado(medicamento.controlLegal)) return;
+  const ubicacion = data.ubicacionId
+    ? await tx.ubicacionInventario.findUnique({
+        where: { id: data.ubicacionId },
+        select: { sucursalId: true },
+      })
+    : null;
+  const sucursalId = ubicacion?.sucursalId;
+  if (!sucursalId)
+    throw new LibroError(
+      "El stock controlado necesita una ubicación con sucursal.",
+    );
+  if (data.tipo === "ENTRADA" && !evidencia.referencia)
+    throw new LibroError(
+      "Ingresa la guía de recepción para este medicamento controlado.",
+    );
+  if (data.ventaId && !evidencia.recetaId)
+    throw new LibroError(
+      "La salida por venta de un controlado requiere su receta.",
+    );
+  const diferencia = data.tipo === "SALIDA" ? -data.cantidad : data.cantidad;
+  const tipo =
+    evidencia.tipoBaja ??
+    (data.tipo === "TRASPASO"
+      ? diferencia > 0
+        ? "ENTRADA"
+        : "SALIDA"
+      : data.tipo);
+  const saldo = validarSaldo(
+    await ultimoSaldo(tx, medicamento.id, sucursalId),
+    diferencia,
+  );
+  return tx.registroControlado.create({
+    data: {
+      medicamentoId: medicamento.id,
+      sucursalId,
+      clase: medicamento.controlLegal,
+      movimientoStockId: movimiento.id,
+      loteId: data.loteId,
+      ventaId: data.ventaId,
+      recetaId: evidencia.recetaId,
+      usuarioId: data.usuarioId,
+      referencia: evidencia.referencia,
+      tipo,
+      cantidad: tipo === "AJUSTE" ? diferencia : Math.abs(diferencia),
+      saldo,
+      detalle: data.motivo ?? "Movimiento de inventario",
+      claveOperacion: evidencia.claveOperacion,
+      huellaOperacion: evidencia.huellaOperacion,
+    },
+  });
+}
 
-/** Apertura manual, entrada (recepción) o ajuste con motivo. */
-export async function registrarMovimientoLibro(input: {
-  medicamentoId: number;
-  tipo: "APERTURA" | "ENTRADA" | "AJUSTE";
-  cantidad: number;
-  detalle: string;
-  usuarioId: number;
-}) {
+export function clasificarControl(
+  input: z.infer<typeof clasificacionControlSchema>,
+  usuarioId: number,
+) {
   return prismaPrivada.$transaction(
     async (tx) => {
-      const med = await tx.medicamento.findUnique({
+      const producto = await tx.medicamento.findUnique({
         where: { id: input.medicamentoId },
-        select: { condicionVenta: true, nombre: true },
+        select: { controlLegal: true, condicionVenta: true, nombre: true },
       });
+      if (!producto) throw new LibroError("La presentación no existe.");
+      if (input.clase !== "PENDIENTE")
+        verificarClasificacion({ ...producto, controlLegal: input.clase });
       if (
-        !med ||
-        !(CONDICIONES_CONTROLADAS as readonly string[]).includes(
-          med.condicionVenta,
-        )
+        producto.controlLegal !== input.clase &&
+        (await tx.registroControlado.findFirst({
+          where: {
+            medicamentoId: input.medicamentoId,
+            sucursalId: { not: null },
+          },
+          select: { id: true },
+        }))
       )
-        throw new LibroError("El medicamento no es controlado.");
-      const previo = await ultimoSaldo(tx, input.medicamentoId);
-      if (input.tipo === "APERTURA") {
-        if (previo !== null)
-          throw new LibroError(`El libro de ${med.nombre} ya está abierto.`);
-        const saldo = await stockReal(tx, input.medicamentoId);
-        return tx.registroControlado.create({
-          data: { ...input, cantidad: saldo, saldo },
-        });
-      }
-      if (previo === null)
-        throw new LibroError(`Abre primero el libro de ${med.nombre}.`);
-      if (input.tipo === "ENTRADA" && input.cantidad <= 0)
-        throw new LibroError("La entrada debe ser mayor que cero.");
-      if (input.tipo === "AJUSTE" && input.cantidad === 0)
-        throw new LibroError("El ajuste no puede ser cero.");
-      const saldo = previo + input.cantidad;
-      if (saldo < 0)
-        throw new LibroError("El ajuste dejaría el saldo del libro negativo.");
-      return tx.registroControlado.create({ data: { ...input, saldo } });
+        throw new LibroError(
+          "La presentación ya tiene un libro abierto. Conserva su clasificación y revisa el historial.",
+        );
+      await tx.medicamento.update({
+        where: { id: input.medicamentoId },
+        data: {
+          controlLegal: input.clase,
+          controlFuente: input.fuente,
+          controlRevisadoPor: usuarioId,
+          controlRevisadoEn: new Date(),
+        },
+      });
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );
 }
 
-/** Firma del Químico Farmacéutico sobre registros pendientes. */
-export async function firmarRegistros(ids: number[], usuarioId: number) {
+export function registrarMovimientoLibro(
+  input: z.infer<typeof movimientoLibroSchema>,
+  usuarioId: number,
+) {
+  return prismaPrivada.$transaction(
+    async (tx) => {
+      const {
+        medicamentoId,
+        sucursalId,
+        tipo,
+        cantidad,
+        detalle,
+        claveOperacion,
+      } = input;
+      const huellaOperacion = JSON.stringify(input);
+      const anterior = await tx.registroControlado.findUnique({
+        where: { claveOperacion },
+      });
+      if (anterior) {
+        if (
+          anterior.usuarioId !== usuarioId ||
+          anterior.huellaOperacion !== huellaOperacion
+        )
+          throw new LibroError(
+            "La clave de operación ya se usó con otros datos.",
+          );
+        return anterior;
+      }
+      const med = await tx.medicamento.findUnique({
+        where: { id: medicamentoId },
+        select: { controlLegal: true },
+      });
+      if (!med || !esFiscalizado(med.controlLegal))
+        throw new LibroError(
+          "Selecciona una presentación con control legal confirmado.",
+        );
+      const previo = await ultimoSaldo(tx, medicamentoId, sucursalId);
+      if (tipo === "APERTURA" || tipo === "AJUSTE") {
+        const fisico = await stockReal(tx, medicamentoId, sucursalId);
+        if (tipo === "APERTURA" && previo !== null)
+          throw new LibroError("El libro ya está abierto en esta sucursal.");
+        const saldo =
+          tipo === "APERTURA" ? cantidad : validarSaldo(previo, cantidad);
+        if (saldo !== fisico)
+          throw new LibroError(
+            "El saldo debe coincidir con las existencias de la sucursal. Verifica el conteo y actualiza.",
+          );
+        return tx.registroControlado.create({
+          data: {
+            medicamentoId,
+            sucursalId,
+            tipo,
+            cantidad,
+            saldo,
+            detalle,
+            usuarioId,
+            clase: med.controlLegal,
+            claveOperacion,
+            huellaOperacion,
+          },
+        });
+      }
+      const stock = await tx.stock.findFirst({
+        where: {
+          id: input.stockId,
+          ...stockEnLibro(medicamentoId, sucursalId),
+        },
+        select: {
+          id: true,
+          loteId: true,
+          ubicacionId: true,
+          cantidad: true,
+          cantidadBloqueada: true,
+        },
+      });
+      if (!stock || stock.cantidad - stock.cantidadBloqueada < cantidad)
+        throw new LibroError(
+          "No hay unidades suficientes fuera de cuarentena en ese lote.",
+        );
+      const restante = stock.cantidad - cantidad;
+      const cambio = await tx.stock.updateMany({
+        where: {
+          id: stock.id,
+          cantidad: stock.cantidad,
+          cantidadBloqueada: stock.cantidadBloqueada,
+        },
+        data: {
+          cantidad: restante,
+          cantidadBloqueada: Math.min(stock.cantidadBloqueada, restante),
+        },
+      });
+      if (!cambio.count)
+        throw new LibroError("El stock cambió. Actualiza los datos.");
+      const registro = await registrarMovimientoStock(
+        tx,
+        {
+          tipo: "SALIDA",
+          loteId: stock.loteId,
+          ubicacionId: stock.ubicacionId,
+          cantidad,
+          usuarioId,
+          motivo: detalle,
+          origen: tipo,
+        },
+        {
+          tipoBaja: tipo,
+          referencia: input.referencia,
+          claveOperacion,
+          huellaOperacion,
+        },
+      );
+      if (!registro) throw new LibroError("No se pudo registrar la baja.");
+      return registro;
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+  );
+}
+
+export async function firmarRegistros(
+  ids: number[],
+  usuarioId: number,
+  sucursalId: number | null,
+) {
   const r = await prismaPrivada.registroControlado.updateMany({
-    where: { id: { in: ids }, firmadoEn: null },
+    where: { id: { in: ids }, sucursalId, firmadoEn: null },
     data: { firmadoPor: usuarioId, firmadoEn: new Date() },
   });
   return r.count;
 }
 
-export type ResumenControlado = {
-  medicamentoId: number;
-  nombre: string;
-  condicion: string;
-  saldoLibro: number | null;
-  stockReal: number;
-  diferencia: number | null;
-  pendientesFirma: number;
-};
-
-export async function resumenLibro(): Promise<ResumenControlado[]> {
-  const meds = await prismaPrivada.medicamento.findMany({
-    where: { condicionVenta: { in: [...CONDICIONES_CONTROLADAS] } },
+export async function catalogoControlados() {
+  return prismaPrivada.medicamento.findMany({
+    where: {
+      activo: true,
+      OR: [
+        { condicionVenta: { in: ["RECETA_RETENIDA", "RECETA_CHEQUE"] } },
+        { controlLegal: { not: "PENDIENTE" } },
+      ],
+    },
     orderBy: { nombre: "asc" },
     select: {
       id: true,
       nombre: true,
       concentracion: true,
+      formaFarmaceutica: true,
       condicionVenta: true,
-      lotes: { select: { stocks: { select: { cantidad: true } } } },
+      controlLegal: true,
+      controlFuente: true,
+      controlRevisadoPor: true,
+      controlRevisadoEn: true,
+    },
+  });
+}
+
+export async function resumenLibro(sucursalId: number) {
+  const meds = await prismaPrivada.medicamento.findMany({
+    where: { controlLegal: { in: [...clasesFiscalizadas] } },
+    orderBy: { nombre: "asc" },
+    select: {
+      id: true,
+      nombre: true,
+      concentracion: true,
+      formaFarmaceutica: true,
+      controlLegal: true,
+      lotes: {
+        select: {
+          numeroLote: true,
+          stocks: {
+            where: { ubicacion: { sucursalId }, cantidad: { gt: 0 } },
+            select: {
+              id: true,
+              cantidad: true,
+              ubicacion: { select: { nombre: true } },
+            },
+          },
+        },
+      },
       registrosControlados: {
+        where: { sucursalId },
         orderBy: { id: "desc" },
         take: 1,
         select: { saldo: true },
       },
       _count: {
-        select: { registrosControlados: { where: { firmadoEn: null } } },
+        select: {
+          registrosControlados: { where: { sucursalId, firmadoEn: null } },
+        },
       },
     },
   });
   return meds.map((m) => {
-    const stock = m.lotes.reduce(
-      (n, l) => n + l.stocks.reduce((s, x) => s + x.cantidad, 0),
-      0,
+    const existencias = m.lotes.flatMap((lote) =>
+      lote.stocks.map((s) => ({
+        id: s.id,
+        cantidad: s.cantidad,
+        lote: lote.numeroLote,
+        ubicacion: s.ubicacion.nombre,
+      })),
     );
+    const stock = existencias.reduce((n, s) => n + s.cantidad, 0);
     const saldo = m.registrosControlados[0]?.saldo ?? null;
     return {
       medicamentoId: m.id,
-      nombre: m.concentracion ? `${m.nombre} · ${m.concentracion}` : m.nombre,
-      condicion: m.condicionVenta,
+      nombre: [m.nombre, m.concentracion, m.formaFarmaceutica]
+        .filter(Boolean)
+        .join(" · "),
+      clase: m.controlLegal,
       saldoLibro: saldo,
       stockReal: stock,
       diferencia: saldo === null ? null : stock - saldo,
       pendientesFirma: m._count.registrosControlados,
+      existencias,
     };
   });
 }
+export type ResumenControlado = Awaited<
+  ReturnType<typeof resumenLibro>
+>[number];
 
 const fechaHora = new Intl.DateTimeFormat("es-CL", {
   dateStyle: "short",
@@ -203,12 +417,16 @@ const fechaHora = new Intl.DateTimeFormat("es-CL", {
 });
 
 export async function registrosLibro(opciones: {
+  sucursalId: number | null;
   medicamentoId?: number;
   soloPendientes?: boolean;
+  periodo?: { gte: Date; lt: Date };
   take?: number;
 }) {
   const registros = await prismaPrivada.registroControlado.findMany({
     where: {
+      sucursalId: opciones.sucursalId,
+      creadoEn: opciones.periodo,
       medicamentoId: opciones.medicamentoId,
       firmadoEn: opciones.soloPendientes ? null : undefined,
     },
@@ -224,6 +442,7 @@ export async function registrosLibro(opciones: {
           medicoNombre: true,
         },
       },
+      movimientoStock: { select: { lote: { select: { numeroLote: true } } } },
     },
   });
   const usuarios = await prismaPrivada.usuario.findMany({
@@ -255,6 +474,8 @@ export async function registrosLibro(opciones: {
     cantidad: r.cantidad,
     saldo: r.saldo,
     detalle: r.detalle,
+    referencia: r.referencia,
+    lote: r.movimientoStock?.lote.numeroLote ?? null,
     ventaId: r.ventaId,
     receta: r.receta,
     registradoPor: r.usuarioId ? (nombre.get(r.usuarioId) ?? null) : null,

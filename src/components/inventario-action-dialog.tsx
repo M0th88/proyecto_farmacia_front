@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import styles from "./admin-table.module.css";
 import { Button } from "./ui/button";
 import { Modal } from "./ui/modal";
@@ -24,6 +25,7 @@ export function InventarioActionDialog({
   pending,
   error,
   description,
+  children,
 }: {
   action: Action;
   onChange: (action: Action | null) => void;
@@ -31,6 +33,7 @@ export function InventarioActionDialog({
   pending: boolean;
   error?: string;
   description: string;
+  children?: ReactNode;
 }) {
   return (
     <Modal
@@ -114,6 +117,7 @@ export function InventarioActionDialog({
             )}
           </label>
         ))}
+        {children}
         {error && (
           <p className={styles.error} role="alert">
             {error}

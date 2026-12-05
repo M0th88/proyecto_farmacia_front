@@ -46,11 +46,22 @@ export default async function RemesasPage({ params }: PharmacyParams) {
     db.medicamento.findMany({
       where: { activo: true },
       orderBy: { nombre: "asc" },
-      select: { id: true, nombre: true, concentracion: true },
+      select: {
+        id: true,
+        nombre: true,
+        concentracion: true,
+        frioMinimo: true,
+        frioMaximo: true,
+      },
     }),
     db.ubicacionInventario.findMany({
       orderBy: { nombre: "asc" },
-      select: { id: true, nombre: true, tipo: true },
+      select: {
+        id: true,
+        nombre: true,
+        tipo: true,
+        equipoFrio: { select: { nombre: true } },
+      },
     }),
   ]);
   return (
@@ -67,13 +78,15 @@ export default async function RemesasPage({ params }: PharmacyParams) {
       <NuevaRemesa
         medicamentos={medicamentos.map((m) => ({
           id: m.id,
+          frioMinimo: m.frioMinimo,
+          frioMaximo: m.frioMaximo,
           nombre: m.concentracion
             ? `${m.nombre} · ${m.concentracion}`
             : m.nombre,
         }))}
         ubicaciones={ubicaciones.map((u) => ({
           id: u.id,
-          nombre: `${u.nombre} (${u.tipo === "BODEGA" ? "Bodega" : "Botiquín"})`,
+          nombre: `${u.nombre} (${u.equipoFrio?.nombre ?? (u.tipo === "BODEGA" ? "Bodega" : "Botiquín")})`,
         }))}
       />
       <section className="pos-panel">

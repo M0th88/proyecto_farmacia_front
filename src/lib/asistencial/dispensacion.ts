@@ -1,6 +1,8 @@
 import "server-only";
 import { Prisma } from "@/generated/asistencial/client";
 import { prismaAsistencial as db } from "@/lib/db/prisma-asistencial";
+import { registrarRecepcionFrio } from "@/lib/inventario/cadena-de-frio";
+import { fechaVencimientoAsistencial } from "@/lib/private/stock-dates";
 import {
   type DispensacionInput,
   problemaRecetaAsistencial,
@@ -27,13 +29,6 @@ function inicioDiaChile(dia: string) {
 }
 const inicioMesChile = (hoy: string) => inicioDiaChile(`${hoy.slice(0, 8)}01`);
 const fechaDb = (dia: string) => new Date(`${dia}T00:00:00Z`);
-
-function fechaVencimientoAsistencial(fecha: Date) {
-  const iso = fecha.toISOString();
-  // Las remesas guardan el día del rótulo a medianoche UTC. Stocks y Lotes
-  // guarda un instante de corte en Chile.
-  return iso.endsWith("T00:00:00.000Z") ? iso.slice(0, 10) : hoyChile(fecha);
-}
 
 async function stockDisponible(tx: Tx, medicamentoIds: number[], hoy: string) {
   const filas = await tx.stock.findMany({
@@ -431,6 +426,7 @@ export async function recibirRemesa(input: RemesaInput, usuarioId: number) {
           usuarioId,
         },
       });
+      let enCuarentena = 0;
       for (const item of input.items) {
         if (item.fechaVencimiento <= hoy)
           throw new DispensacionError(
@@ -458,7 +454,13 @@ export async function recibirRemesa(input: RemesaInput, usuarioId: number) {
           throw new DispensacionError(
             `El lote ${item.numeroLote} ya existe con otro vencimiento.`,
           );
-        await tx.stock.upsert({
+        const producto = await tx.medicamento.findUnique({
+          where: { id: item.medicamentoId },
+          select: { activo: true, frioMinimo: true, frioMaximo: true },
+        });
+        if (!producto?.activo)
+          throw new DispensacionError("Selecciona un medicamento activo.");
+        const stock = await tx.stock.upsert({
           where: {
             loteId_ubicacionId: {
               loteId: lote.id,
@@ -472,6 +474,17 @@ export async function recibirRemesa(input: RemesaInput, usuarioId: number) {
           },
           update: { cantidad: { increment: item.cantidad } },
         });
+        if (
+          await registrarRecepcionFrio(
+            tx,
+            stock,
+            producto,
+            item.cantidad,
+            usuarioId,
+            item.lecturaFrio,
+          )
+        )
+          enCuarentena += item.cantidad;
         await tx.remesaDetalle.create({
           data: {
             remesaId: remesa.id,
@@ -489,7 +502,7 @@ export async function recibirRemesa(input: RemesaInput, usuarioId: number) {
           },
         });
       }
-      return remesa;
+      return { ...remesa, enCuarentena };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );

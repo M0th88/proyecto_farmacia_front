@@ -3,10 +3,17 @@
 import { PackageCheck, Plus, Send, Trash2, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
+import {
+  type BorradorTemperatura,
+  CamposTemperatura,
+  prepararTemperatura,
+  temperaturaVacia,
+} from "@/components/campos-temperatura";
 import g from "@/components/gestion.module.css";
 import { Modal } from "@/components/ui/modal";
 import { clp, enviar } from "@/lib/client-api";
+import { rangoDelProducto } from "@/lib/types/cadena-de-frio";
 import {
   ESTADOS_ORDEN,
   type EstadoOrden,
@@ -19,6 +26,8 @@ import {
 type Item = {
   id: number;
   producto: string;
+  frioMinimo: number | null;
+  frioMaximo: number | null;
   cantidad: number;
   costoUnitario: number;
   recibida: number;
@@ -41,6 +50,7 @@ type LineaRecepcion = {
   vencimiento: string;
   rechazada: string;
   motivoRechazo: MotivoRechazo | "";
+  temperatura: BorradorTemperatura;
 };
 
 const TONO: Record<string, string | undefined> = {
@@ -75,6 +85,8 @@ export function Compras({
     lineas: LineaNueva[];
   } | null>(null);
   const [recibir, setRecibir] = useState<Orden | null>(null);
+  const [guia, setGuia] = useState("");
+  const intento = useRef<{ datos: string; clave: string } | null>(null);
   const [ubicacionId, setUbicacionId] = useState(ubicaciones[0]?.id ?? 0);
   const [recepcion, setRecepcion] = useState<Record<number, LineaRecepcion>>(
     {},
@@ -130,6 +142,8 @@ export function Compras({
   function abrirRecepcion(o: Orden) {
     setError("");
     setRecibir(o);
+    setGuia("");
+    intento.current = null;
     setRecepcion(
       Object.fromEntries(
         o.items.map((i) => [
@@ -140,6 +154,7 @@ export function Compras({
             vencimiento: "",
             rechazada: "0",
             motivoRechazo: "",
+            temperatura: temperaturaVacia,
           },
         ]),
       ),
@@ -150,6 +165,7 @@ export function Compras({
     if (!recibir) return;
     const parsed = recepcionSchema.safeParse({
       ubicacionId,
+      guia,
       lineas: recibir.items
         .filter((i) => pendiente(i) > 0)
         .map((i) => {
@@ -161,6 +177,7 @@ export function Compras({
             vencimiento: l.vencimiento,
             rechazada: Number(l.rechazada || 0),
             motivoRechazo: l.motivoRechazo || undefined,
+            lecturaFrio: prepararTemperatura(l.temperatura),
           };
         }),
     });
@@ -168,13 +185,21 @@ export function Compras({
       return setError(
         parsed.error.issues[0]?.message ?? "Revisa la recepción.",
       );
+    const datos = JSON.stringify(parsed.data);
+    if (intento.current?.datos !== datos)
+      intento.current = { datos, clave: crypto.randomUUID() };
+    const claveRecepcion = intento.current.clave;
     if (
       await accion(async () => {
         const r = await enviar<{
           completa: boolean;
           pendientesRevision: number;
-        }>(`/api/privada/compras/${recibir.id}/recibir`, "POST", parsed.data);
-        return `Orden #${recibir.id} ${r.completa ? "recibida completa" : "recibida en parte"}.${r.pendientesRevision ? ` ${r.pendientesRevision} líneas quedaron pendientes de revisión en Stocks y Lotes.` : ""}`;
+          pendientesFrio?: number;
+        }>(`/api/privada/compras/${recibir.id}/recibir`, "POST", {
+          ...parsed.data,
+          claveOperacion: claveRecepcion,
+        });
+        return `Orden #${recibir.id} ${r.completa ? "recibida completa" : "recibida en parte"}.${r.pendientesRevision ? ` ${r.pendientesRevision} líneas quedaron pendientes en Auditoría FEFO.` : ""}${r.pendientesFrio ? ` ${r.pendientesFrio} líneas quedaron en cuarentena de cadena de frío.` : ""}`;
       })
     )
       setRecibir(null);
@@ -597,10 +622,19 @@ export function Compras({
                 ))}
               </select>
             </label>
+            <label>
+              Guía de recepción (obligatoria para controlados)
+              <input
+                maxLength={120}
+                value={guia}
+                onChange={(e) => setGuia(e.target.value)}
+              />
+            </label>
             {recibir.items
               .filter((i) => pendiente(i) > 0)
               .map((i) => {
                 const l = recepcion[i.id];
+                const rango = rangoDelProducto(i);
                 const cambiar = (c: Partial<LineaRecepcion>) =>
                   setRecepcion({ ...recepcion, [i.id]: { ...l, ...c } });
                 return (
@@ -674,6 +708,13 @@ export function Compras({
                         </select>
                       </label>
                     </div>
+                    {rango && Number(l.aceptada) > 0 && (
+                      <CamposTemperatura
+                        titulo={`Temperatura de recepción · ${rango.minima} a ${rango.maxima} °C`}
+                        value={l.temperatura}
+                        onChange={(temperatura) => cambiar({ temperatura })}
+                      />
+                    )}
                   </fieldset>
                 );
               })}

@@ -11,7 +11,7 @@ export function deleteWarehouseRecord(
         { id: number }[]
       >`SELECT id FROM "Sucursal" WHERE id = ${id} FOR UPDATE`;
       if (!branch.length) return "missing";
-      const [location, user, sale, receta, rechazo] = await Promise.all([
+      const [location, user, sale, receta, rechazo, libro] = await Promise.all([
         tx.ubicacionInventario.findFirst({
           where: { sucursalId: id },
           select: { id: true },
@@ -29,15 +29,20 @@ export function deleteWarehouseRecord(
           where: { sucursalId: id },
           select: { id: true },
         }),
+        tx.registroControlado.findFirst({
+          where: { sucursalId: id },
+          select: { id: true },
+        }),
       ]);
-      if (location || user || sale || receta || rechazo) return "in-use";
+      if (location || user || sale || receta || rechazo || libro)
+        return "in-use";
       await tx.sucursal.delete({ where: { id } });
     } else {
       const location = await tx.$queryRaw<
         { id: number }[]
       >`SELECT id FROM "UbicacionInventario" WHERE id = ${id} FOR UPDATE`;
       if (!location.length) return "missing";
-      const [stock, movement, review, saleItem] = await Promise.all([
+      const [stock, movement, review, saleItem, equipo] = await Promise.all([
         tx.stock.findFirst({
           where: { ubicacionId: id },
           select: { id: true },
@@ -54,8 +59,12 @@ export function deleteWarehouseRecord(
           where: { ubicacionId: id },
           select: { id: true },
         }),
+        tx.equipoFrio.findUnique({
+          where: { ubicacionId: id },
+          select: { id: true },
+        }),
       ]);
-      if (stock || movement || review || saleItem) return "in-use";
+      if (stock || movement || review || saleItem || equipo) return "in-use";
       await tx.ubicacionInventario.delete({ where: { id } });
     }
     return "deleted";

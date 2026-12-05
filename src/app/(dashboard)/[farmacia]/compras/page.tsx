@@ -23,7 +23,13 @@ export default async function ComprasPage({ params }: PharmacyParams) {
       take: 100,
       include: {
         proveedor: { select: { razonSocial: true, nombreFantasia: true } },
-        items: { include: { medicamento: { select: { nombre: true } } } },
+        items: {
+          include: {
+            medicamento: {
+              select: { nombre: true, frioMinimo: true, frioMaximo: true },
+            },
+          },
+        },
       },
     }),
     db.proveedor.findMany({
@@ -44,6 +50,7 @@ export default async function ComprasPage({ params }: PharmacyParams) {
         nombre: true,
         tipo: true,
         sucursal: { select: { nombre: true } },
+        equipoFrio: { select: { nombre: true } },
       },
     }),
   ]);
@@ -59,6 +66,8 @@ export default async function ComprasPage({ params }: PharmacyParams) {
         items: o.items.map((i) => ({
           id: i.id,
           producto: i.medicamento.nombre,
+          frioMinimo: i.medicamento.frioMinimo,
+          frioMaximo: i.medicamento.frioMaximo,
           cantidad: i.cantidad,
           costoUnitario: Number(i.costoUnitario),
           recibida: i.recibida,
@@ -75,7 +84,7 @@ export default async function ComprasPage({ params }: PharmacyParams) {
       }))}
       ubicaciones={ubicaciones.map((u) => ({
         id: u.id,
-        nombre: `${u.nombre} (${u.tipo === "BODEGA" ? "Bodega" : "Vitrina"}) · ${u.sucursal?.nombre ?? ""}`,
+        nombre: `${u.nombre} (${u.equipoFrio?.nombre ?? (u.tipo === "BODEGA" ? "Bodega" : "Vitrina")}) · ${u.sucursal?.nombre ?? ""}`,
       }))}
     />
   );

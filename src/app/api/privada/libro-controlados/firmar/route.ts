@@ -3,10 +3,17 @@ import { z } from "zod";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { canOperate } from "@/lib/fefo";
 import { currentPrivateUser } from "@/lib/private/auth";
+import {
+  BranchAccessError,
+  branchScope,
+  requireBranch,
+} from "@/lib/private/branch-access";
 import { firmarRegistros } from "@/lib/private/controlados";
+import { idLibro } from "@/lib/types/controlados";
 
 const entrada = z.object({
   ids: z.array(z.number().int().positive()).min(1).max(500),
+  sucursalId: idLibro.nullable(),
   password: z.string().min(1, "Ingresa tu contraseña para firmar.").max(200),
 });
 
@@ -26,6 +33,12 @@ export async function POST(request: Request) {
       { error: parsed.error.issues[0]?.message ?? "Datos inválidos." },
       { status: 400 },
     );
+  try {
+    requireBranch(branchScope(user), parsed.data.sucursalId);
+  } catch (error) {
+    if (error instanceof BranchAccessError) return error.toResponse();
+    throw error;
+  }
   const cuenta = await prismaPrivada.usuario.findUnique({
     where: { id: user.id },
     select: { password: true },
@@ -35,6 +48,10 @@ export async function POST(request: Request) {
       { error: "La contraseña no es correcta." },
       { status: 403 },
     );
-  const firmados = await firmarRegistros(parsed.data.ids, user.id);
+  const firmados = await firmarRegistros(
+    parsed.data.ids,
+    user.id,
+    parsed.data.sucursalId,
+  );
   return Response.json({ firmados });
 }

@@ -1,23 +1,65 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import type { z } from "zod";
+import { z as schemas } from "zod";
 import { Prisma } from "@/generated/privada/client";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { expiryDay } from "@/lib/fefo";
+import { registrarRecepcionFrio } from "@/lib/inventario/cadena-de-frio";
 import { requireBranch } from "@/lib/private/branch-access";
+import {
+  registrarMovimientoStock,
+  verificarClasificacion,
+} from "@/lib/private/controlados";
 import { stockDate, stockExpiry } from "@/lib/private/stock-dates";
 import { receiptSchema } from "@/lib/types/fefo";
 export type Receipt = z.infer<typeof receiptSchema>;
+
+const serializable = {
+  isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+};
+
+export function ejecutarRecepcion<T extends Prisma.InputJsonValue>(
+  claveOperacion: string | undefined,
+  datos: unknown,
+  resultado: z.ZodType<T>,
+  recibir: (tx: Prisma.TransactionClient) => Promise<T>,
+) {
+  return prismaPrivada.$transaction(async (tx) => {
+    if (!claveOperacion) return recibir(tx);
+    const huella = createHash("sha256")
+      .update(JSON.stringify(datos))
+      .digest("hex");
+    const anterior = await tx.operacionRecepcion.findUnique({
+      where: { clave: claveOperacion },
+    });
+    if (anterior) {
+      if (anterior.huella !== huella)
+        throw new Error("La clave de recepción ya se usó con otros datos.");
+      return resultado.parse(anterior.resultado);
+    }
+    const respuesta = await recibir(tx);
+    await tx.operacionRecepcion.create({
+      data: { clave: claveOperacion, huella, resultado: respuesta },
+    });
+    return respuesta;
+  }, serializable);
+}
 
 export async function receiveFefo(
   input: Receipt,
   userId: number,
   sucursalId: number | undefined,
 ) {
-  return prismaPrivada.$transaction(
+  return ejecutarRecepcion(
+    input.claveOperacion,
+    { origen: "FEFO", userId, sucursalId, input },
+    schemas.object({
+      pendiente: schemas.boolean(),
+      id: schemas.number(),
+      cuarentenaFrio: schemas.boolean().optional(),
+    }),
     (tx) => receiveFefoTx(tx, input, userId, sucursalId),
-    {
-      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-    },
   );
 }
 
@@ -34,6 +76,10 @@ export async function receiveFefoTx(
   requireBranch(sucursalId);
   if (new Date(input.fechaRecepcion) > new Date())
     throw new Error("La recepción no puede estar en el futuro.");
+  if (input.lecturaFrio && new Date(input.lecturaFrio.observadaEn) > new Date())
+    throw new Error(
+      "La fecha de la lectura de recepción no puede estar en el futuro.",
+    );
   {
     {
       const product = await tx.medicamento.findUnique({
@@ -47,6 +93,7 @@ export async function receiveFefoTx(
           "Selecciona producto activo y ubicación con sucursal asignada.",
         );
       requireBranch(sucursalId, location.sucursalId);
+      verificarClasificacion(product);
       const expiry = expiryDay(input.rotuloVencimiento);
       const verified =
         input.verificado &&
@@ -70,6 +117,8 @@ export async function receiveFefoTx(
             motivo:
               input.motivo ||
               "Recepción sin lote o vencimiento verificable; pendiente de revisión física.",
+            referenciaRecepcion: input.guia || null,
+            evidenciaFrio: input.lecturaFrio,
           },
         });
         return { pendiente: true, id: review.id };
@@ -142,8 +191,17 @@ export async function receiveFefoTx(
           fechaRecepcion: received,
         },
       });
-      await tx.movimientoStock.create({
-        data: {
+      const cuarentenaFrio = await registrarRecepcionFrio(
+        tx,
+        saved,
+        product,
+        input.cantidad,
+        userId,
+        input.lecturaFrio,
+      );
+      await registrarMovimientoStock(
+        tx,
+        {
           loteId: lot.id,
           ubicacionId: location.id,
           tipo: "ENTRADA",
@@ -152,8 +210,9 @@ export async function receiveFefoTx(
           origen: "RECEPCION_VERIFICADA",
           motivo: `Recepción ${input.fechaRecepcion} · ${input.motivo}`,
         },
-      });
-      return { pendiente: false, id: saved.id };
+        { referencia: input.guia },
+      );
+      return { pendiente: false, id: saved.id, cuarentenaFrio };
     }
   }
 }

@@ -17,7 +17,6 @@ type Props = {
   items: { medicamentoId: number; cantidad: number }[];
   metodoPago: string;
   recibido?: number;
-  tipoOperacion: string;
   documento: DocumentoVenta;
   recetaIds: number[];
   clienteRut?: string;
@@ -78,7 +77,6 @@ export function FefoConfirmation(props: Props) {
         items: props.items,
         metodoPago: props.metodoPago,
         recibido: props.recibido,
-        tipoOperacion: props.tipoOperacion,
         claveOperacion: key,
         totalEsperado: props.totalEsperado,
         descuento: props.descuento,

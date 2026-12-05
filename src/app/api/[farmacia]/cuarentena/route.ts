@@ -15,6 +15,10 @@ import {
   branchScope,
   requireBranch,
 } from "@/lib/private/branch-access";
+import {
+  LibroError,
+  registrarMovimientoStock,
+} from "@/lib/private/controlados";
 import { stockDate, stockExpiry } from "@/lib/private/stock-dates";
 import { tiposCuarentena } from "@/lib/types/cuarentena";
 
@@ -298,182 +302,222 @@ export const POST = pharmacyRoute(async (request, farmacia, db) => {
 
   try {
     requireBranch(sucursalId);
-    await db.$transaction(async (tx) => {
-      async function comprobarUbicacion(id: number | undefined) {
-        if (sucursalId === undefined) return;
-        const filtro = { sucursalId };
-        const ubicacion =
-          id &&
-          (await tx.ubicacionInventario.findFirst({
-            where: { id, ...filtro },
-            select: { id: true },
-          }));
-        requireBranch(sucursalId, ubicacion ? sucursalId : null);
-      }
-      if (input.accion === "REGISTRAR") {
-        const stock = await tx.stock.findUnique({
-          where: { id: input.stockId },
-        });
-        await comprobarUbicacion(stock?.ubicacionId);
-        if (!stock || stock.cantidad - stock.cantidadBloqueada < input.cantidad)
-          throw new ConflictoInventario(
-            "La cantidad supera el saldo sin bloquear.",
-          );
-        const actualizado = await tx.stock.updateMany({
-          where: {
-            id: stock.id,
-            cantidad: { gte: stock.cantidadBloqueada + input.cantidad },
-            cantidadBloqueada: stock.cantidadBloqueada,
-          },
-          data: { cantidadBloqueada: { increment: input.cantidad } },
-        });
-        if (!actualizado.count)
-          throw new ConflictoInventario(
-            "El saldo cambió. Actualiza e intenta nuevamente.",
-          );
-        const caso = await tx.casoCuarentena.create({
-          data: {
-            stockId: stock.id,
-            tipo: input.tipo,
-            cantidad: input.cantidad,
-            motivo: input.motivo,
-            registradoPor: user.id,
-          },
-        });
-        await tx.movimientoStock.create({
-          data: {
-            tipo: "AJUSTE",
-            loteId: stock.loteId,
-            cantidad: 0,
-            motivo: `Cuarentena ${input.tipo.toLowerCase()} #${caso.id} · ${caso.cantidad} unidades · ${input.motivo}`,
-            ...(farmacia === "privada" && {
-              origen: "CUARENTENA",
-              usuarioId: user.id,
-              ubicacionId: stock.ubicacionId,
-            }),
-          },
-        });
-        return;
-      }
+    await db.$transaction(
+      async (tx) => {
+        async function comprobarUbicacion(id: number | undefined) {
+          if (sucursalId === undefined) return;
+          const filtro = { sucursalId };
+          const ubicacion =
+            id &&
+            (await tx.ubicacionInventario.findFirst({
+              where: { id, ...filtro },
+              select: { id: true },
+            }));
+          requireBranch(sucursalId, ubicacion ? sucursalId : null);
+        }
+        if (input.accion === "REGISTRAR") {
+          const stock = await tx.stock.findUnique({
+            where: { id: input.stockId },
+          });
+          await comprobarUbicacion(stock?.ubicacionId);
+          if (
+            !stock ||
+            stock.cantidad - stock.cantidadBloqueada < input.cantidad
+          )
+            throw new ConflictoInventario(
+              "La cantidad supera el saldo sin bloquear.",
+            );
+          const actualizado = await tx.stock.updateMany({
+            where: {
+              id: stock.id,
+              cantidad: { gte: stock.cantidadBloqueada + input.cantidad },
+              cantidadBloqueada: stock.cantidadBloqueada,
+            },
+            data: { cantidadBloqueada: { increment: input.cantidad } },
+          });
+          if (!actualizado.count)
+            throw new ConflictoInventario(
+              "El saldo cambió. Actualiza e intenta nuevamente.",
+            );
+          const caso = await tx.casoCuarentena.create({
+            data: {
+              stockId: stock.id,
+              tipo: input.tipo,
+              cantidad: input.cantidad,
+              motivo: input.motivo,
+              registradoPor: user.id,
+            },
+          });
+          await tx.movimientoStock.create({
+            data: {
+              tipo: "AJUSTE",
+              loteId: stock.loteId,
+              cantidad: 0,
+              motivo: `Cuarentena ${input.tipo.toLowerCase()} #${caso.id} · ${caso.cantidad} unidades · ${input.motivo}`,
+              ...(farmacia === "privada" && {
+                origen: "CUARENTENA",
+                usuarioId: user.id,
+                ubicacionId: stock.ubicacionId,
+              }),
+            },
+          });
+          return;
+        }
 
-      if (input.accion === "RETIRAR_VENCIDO") {
-        const stock = await tx.stock.findUnique({
-          where: { id: input.stockId },
-          include: { lote: true },
-        });
-        await comprobarUbicacion(stock?.ubicacionId);
-        const hoy = stockDate(new Date());
-        if (
-          !stock ||
-          stockDate(stock.lote.fechaVencimiento) >= hoy ||
-          ("precisionVencimiento" in stock.lote &&
-            (stock.lote.precisionVencimiento !== "DIA" ||
-              !(
-                "rotuloVencimiento" in stock.lote &&
-                stock.lote.rotuloVencimiento
-              )))
-        )
-          throw new ConflictoInventario(
-            "La existencia no tiene un vencimiento confirmado anterior a hoy.",
-          );
-        const actualizado = await tx.stock.updateMany({
-          where: {
-            id: stock.id,
-            cantidad: { gte: stock.cantidadBloqueada + input.cantidad },
-            cantidadBloqueada: stock.cantidadBloqueada,
-            lote: { fechaVencimiento: stock.lote.fechaVencimiento },
-          },
-          data: { cantidad: { decrement: input.cantidad } },
-        });
-        if (!actualizado.count)
-          throw new ConflictoInventario(
-            "El saldo cambió o incluye unidades en cuarentena.",
-          );
-        await tx.movimientoStock.create({
-          data: {
+        if (input.accion === "RETIRAR_VENCIDO") {
+          const stock = await tx.stock.findUnique({
+            where: { id: input.stockId },
+            include: { lote: true },
+          });
+          await comprobarUbicacion(stock?.ubicacionId);
+          const hoy = stockDate(new Date());
+          if (
+            !stock ||
+            stockDate(stock.lote.fechaVencimiento) >= hoy ||
+            ("precisionVencimiento" in stock.lote &&
+              (stock.lote.precisionVencimiento !== "DIA" ||
+                !(
+                  "rotuloVencimiento" in stock.lote &&
+                  stock.lote.rotuloVencimiento
+                )))
+          )
+            throw new ConflictoInventario(
+              "La existencia no tiene un vencimiento confirmado anterior a hoy.",
+            );
+          const actualizado = await tx.stock.updateMany({
+            where: {
+              id: stock.id,
+              cantidad: { gte: stock.cantidadBloqueada + input.cantidad },
+              cantidadBloqueada: stock.cantidadBloqueada,
+              lote: { fechaVencimiento: stock.lote.fechaVencimiento },
+            },
+            data: { cantidad: { decrement: input.cantidad } },
+          });
+          if (!actualizado.count)
+            throw new ConflictoInventario(
+              "El saldo cambió o incluye unidades en cuarentena.",
+            );
+          const retiro = {
             tipo: "SALIDA",
             loteId: stock.loteId,
             cantidad: input.cantidad,
             motivo: input.motivo,
-            ...(farmacia === "privada" && {
-              origen: "RETIRO_FISICO_VENCIDO",
-              usuarioId: user.id,
-              ubicacionId: stock.ubicacionId,
-            }),
+          } as const;
+          if (farmacia === "privada")
+            await registrarMovimientoStock(
+              tx as unknown as PrismaPrivada.TransactionClient,
+              {
+                ...retiro,
+                origen: "RETIRO_FISICO_VENCIDO",
+                usuarioId: user.id,
+                ubicacionId: stock.ubicacionId,
+              },
+            );
+          else await tx.movimientoStock.create({ data: retiro });
+          return;
+        }
+
+        const caso = await tx.casoCuarentena.findUnique({
+          where: { id: input.casoId },
+          include: {
+            stock: {
+              include: {
+                lote: {
+                  include: { medicamento: { select: { frioMinimo: true } } },
+                },
+              },
+            },
           },
         });
-        return;
-      }
-
-      const caso = await tx.casoCuarentena.findUnique({
-        where: { id: input.casoId },
-        include: { stock: { include: { lote: true } } },
-      });
-      await comprobarUbicacion(caso?.stock.ubicacionId);
-      if (!caso || caso.resueltoEn)
-        throw new ConflictoInventario("El caso ya no está pendiente.");
-      const rechazo = input.resolucion === "RECHAZADO";
-      const ahora = new Date();
-      if (!rechazo && caso.stock.lote.fechaVencimiento <= ahora)
-        throw new ConflictoInventario(
-          "El lote venció. Registra el retiro físico para cerrar el caso.",
-        );
-      if (
-        !rechazo &&
-        "precisionVencimiento" in caso.stock.lote &&
-        (caso.stock.lote.precisionVencimiento !== "DIA" ||
-          !(
-            "rotuloVencimiento" in caso.stock.lote &&
-            caso.stock.lote.rotuloVencimiento
-          ))
-      )
-        throw new ConflictoInventario(
-          "Confirma primero el vencimiento en Auditoría FEFO.",
-        );
-      const cerrado = await tx.casoCuarentena.updateMany({
-        where: { id: caso.id, resueltoEn: null },
-        data: {
-          resolucion: input.resolucion,
-          motivoResolucion: input.motivo,
-          resueltoPor: user.id,
-          resueltoEn: ahora,
-        },
-      });
-      if (!cerrado.count)
-        throw new ConflictoInventario("El caso ya fue resuelto.");
-      const actualizado = await tx.stock.updateMany({
-        where: {
-          id: caso.stockId,
-          cantidadBloqueada: { gte: caso.cantidad },
-          ...(!rechazo && { lote: { fechaVencimiento: { gt: new Date() } } }),
-        },
-        data: {
-          cantidadBloqueada: { decrement: caso.cantidad },
-          ...(rechazo && { cantidad: { decrement: caso.cantidad } }),
-        },
-      });
-      if (!actualizado.count)
-        throw new ConflictoInventario(
-          "El saldo o el vencimiento cambió. Actualiza el caso.",
-        );
-      await tx.movimientoStock.create({
-        data: {
+        await comprobarUbicacion(caso?.stock.ubicacionId);
+        if (!caso || caso.resueltoEn)
+          throw new ConflictoInventario("El caso ya no está pendiente.");
+        if (caso.incidenteFrioId)
+          throw new ConflictoInventario(
+            "Este caso se resuelve desde Cadena de frío.",
+          );
+        const rechazo = input.resolucion === "RECHAZADO";
+        if (
+          !rechazo &&
+          typeof caso.stock.lote.medicamento.frioMinimo === "number" &&
+          (await tx.equipoFrio.findFirst({
+            where: {
+              ubicacionId: caso.stock.ubicacionId,
+              incidentes: { some: { origen: "EQUIPO", resueltoEn: null } },
+            },
+            select: { id: true },
+          }))
+        )
+          throw new ConflictoInventario(
+            "Resuelve primero la excursión del equipo en Cadena de frío.",
+          );
+        const ahora = new Date();
+        if (!rechazo && caso.stock.lote.fechaVencimiento <= ahora)
+          throw new ConflictoInventario(
+            "El lote venció. Registra el retiro físico para cerrar el caso.",
+          );
+        if (
+          !rechazo &&
+          "precisionVencimiento" in caso.stock.lote &&
+          (caso.stock.lote.precisionVencimiento !== "DIA" ||
+            !(
+              "rotuloVencimiento" in caso.stock.lote &&
+              caso.stock.lote.rotuloVencimiento
+            ))
+        )
+          throw new ConflictoInventario(
+            "Confirma primero el vencimiento en Auditoría FEFO.",
+          );
+        const cerrado = await tx.casoCuarentena.updateMany({
+          where: { id: caso.id, resueltoEn: null },
+          data: {
+            resolucion: input.resolucion,
+            motivoResolucion: input.motivo,
+            resueltoPor: user.id,
+            resueltoEn: ahora,
+          },
+        });
+        if (!cerrado.count)
+          throw new ConflictoInventario("El caso ya fue resuelto.");
+        const actualizado = await tx.stock.updateMany({
+          where: {
+            id: caso.stockId,
+            cantidadBloqueada: { gte: caso.cantidad },
+            ...(!rechazo && { lote: { fechaVencimiento: { gt: new Date() } } }),
+          },
+          data: {
+            cantidadBloqueada: { decrement: caso.cantidad },
+            ...(rechazo && { cantidad: { decrement: caso.cantidad } }),
+          },
+        });
+        if (!actualizado.count)
+          throw new ConflictoInventario(
+            "El saldo o el vencimiento cambió. Actualiza el caso.",
+          );
+        const resolucion = {
           tipo: rechazo ? "SALIDA" : "AJUSTE",
           loteId: caso.stock.loteId,
           cantidad: rechazo ? caso.cantidad : 0,
           motivo: `${rechazo ? "Retiro físico" : "Liberación"} · Cuarentena #${caso.id} · ${caso.cantidad} unidades · ${input.motivo}`,
-          ...(farmacia === "privada" && {
-            origen: rechazo ? "RETIRO_CUARENTENA" : "LIBERACION_CUARENTENA",
-            usuarioId: user.id,
-            ubicacionId: caso.stock.ubicacionId,
-          }),
-        },
-      });
-    });
+        } as const;
+        if (farmacia === "privada")
+          await registrarMovimientoStock(
+            tx as unknown as PrismaPrivada.TransactionClient,
+            {
+              ...resolucion,
+              origen: rechazo ? "RETIRO_CUARENTENA" : "LIBERACION_CUARENTENA",
+              usuarioId: user.id,
+              ubicacionId: caso.stock.ubicacionId,
+            },
+          );
+        else await tx.movimientoStock.create({ data: resolucion });
+      },
+      { isolationLevel: "Serializable" },
+    );
     return Response.json({ ok: true });
   } catch (error) {
     if (error instanceof BranchAccessError) return error.toResponse();
-    if (error instanceof ConflictoInventario)
+    if (error instanceof ConflictoInventario || error instanceof LibroError)
       return Response.json({ error: error.message }, { status: 409 });
     console.error("Cuarentena:", error);
     return Response.json(

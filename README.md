@@ -277,9 +277,13 @@ El POS puede buscar una receta revisada por número interno y RUT del paciente d
 
 ### Libro de estupefacientes y psicotrópicos
 
-`/privada/libro-controlados` es el libro oficial digital para medicamentos con receta retenida (psicotrópicos) o cheque (estupefacientes). Cada venta anota automáticamente una salida con su saldo; el primer movimiento abre el libro con el stock previo. El resumen compara el saldo del libro con el stock físico y alerta los descuadres (stock movido fuera del libro). El Químico Farmacéutico (permiso operativo `controlados_firmar`) abre libros, registra entradas y ajustes con motivo y firma los registros reingresando su contraseña. El acceso de lectura usa el permiso `controlados`.
+`/privada/libro-controlados` lleva un saldo simulado por presentación y sucursal. La condición de venta determina la receta del POS. La clasificación legal, revisada con fuente y responsable, determina si el producto entra al libro. En Roles, `controlados` permite consultar y `controlados_firmar` permite clasificar, abrir el libro, registrar correcciones o bajas justificadas y firmar con contraseña. El Administrador puede consultar los saldos anteriores en **Histórico sin sucursal**.
 
-APIs: `POST /api/privada/libro-controlados` (apertura, entrada o ajuste) y `POST /api/privada/libro-controlados/firmar`. Requiere la migración `202611260001_recetas_libro_controlados`, que solo agrega tablas, tipos y la columna opcional `DetalleVenta.recetaId`.
+1. Abre **Libro de Controlados → Clasificación legal del catálogo**. Revisa una presentación con receta retenida o cheque y guarda su clasificación con una referencia de prueba. Para probar una retenida sin control legal, selecciona **Sin control legal**.
+2. Selecciona la sucursal y abre el libro de la presentación controlada con el conteo físico inicial. Registra una recepción verificada en **Stocks y Lotes** o **Compras**, indicando una guía de ejemplo. Confirma una venta con su receta desde el POS de la misma sucursal. El saldo del libro y el inventario se actualizan en la misma transacción.
+3. Elige un período y usa **Consultar**. **Vista previa SCEP simulado** muestra el resumen del período y permite descargar el Excel con sus movimientos bajo la leyenda **Simulación — Sin validez oficial**. El flujo termina con la descarga.
+
+El módulo requiere la migración aditiva `202612040001_libro_controlados_por_sucursal` en Privada. Los medicamentos con receta retenida o cheque que aún estén pendientes de clasificación requieren revisión para operar. Las correcciones concilian el saldo del libro con las existencias registradas. Una baja simulada de destrucción, robo o pérdida requiere lote, cantidad, motivo y referencia de respaldo.
 
 ### Reportes exportables
 
@@ -300,7 +304,7 @@ npm run demo:farmacia              # simula y muestra lo que haría
 npm run demo:farmacia -- --apply   # aplica en una sola transacción
 ```
 
-Clasifica la condición de venta de los medicamentos `SIN_CLASIFICAR` según la planilla ISP importada, asigna precios ficticios a los que no tienen, crea bodega y vitrina en «Sucursal demo POS», carga lotes (algunos por vencer y algunos bajo stock mínimo), crea convenios de ejemplo (Isapres, Fonasa tramos A–D, GES con copago 20 % y un seguro) con clientes afiliados ficticios, agrega los permisos nuevos a los roles existentes y abre el libro de controlados. Es idempotente y nunca reemplaza datos cargados a mano.
+Clasifica la condición de venta de los medicamentos `SIN_CLASIFICAR` según la planilla ISP importada, asigna precios ficticios a los que no tienen, crea bodega y vitrina en «Sucursal demo POS», carga lotes (algunos por vencer y algunos bajo stock mínimo), crea convenios de ejemplo (Isapres, Fonasa tramos A–D, GES con copago 20 % y un seguro) con clientes afiliados ficticios y agrega los permisos nuevos a los roles existentes. La clasificación legal y la apertura del libro se revisan desde el módulo.
 
 ## Farmacia Asistencial (CESFAM)
 
@@ -331,6 +335,17 @@ npm run demo:asistencial -- --apply   # arsenal de crónicos, 5 programas, 8 pac
 node scripts/test-dispensacion.mjs    # reglas sin base de datos
 node scripts/test-dispensacion-integration.mjs    # HTTP y concurrencia en localhost:3000
 ```
+
+## Cadena de frío (simulación)
+
+En **Almacén → Cadena de frío** se administran los equipos, las temperaturas y los incidentes de Privada y Asistencial. Cada equipo usa una ubicación exclusiva de inventario. En Privada crea y asigna la ubicación desde **Sucursales y Ubicaciones**. En Asistencial se puede crear una bodega al registrar el equipo.
+
+- El permiso `inventario` permite consultar y registrar lecturas. `inventario_configurar` permite registrar equipos y `inventario_liberar` autoriza las decisiones sobre cuarentena. El Administrador configura el rango de cada presentación refrigerada con una referencia de conservación.
+- Registra el lote refrigerado en **Añadir stock** o **Compras** en Privada y en **Remesas CENABAST** en Asistencial. Usa una ubicación con equipo compatible. Una lectura ausente o fuera de rango deja las nuevas unidades en cuarentena. En Privada, un traspaso refrigerado requiere lectura en rango.
+- Una lectura fuera del rango del equipo abre una excursión y bloquea las unidades refrigeradas de esa ubicación. POS y **Dispensación** calculan el stock disponible descontando esas unidades. Se conservan las cuarentenas anteriores del mismo stock.
+- En **Incidentes** la persona autorizada puede mantener la cuarentena, liberar el stock o confirmar la baja con motivo y respaldo. Para liberar, registra antes una lectura del equipo dentro de rango. Una nueva lectura normal no libera las unidades por sí sola.
+
+La migración aditiva `202612040002_cadena_de_frio` se aplica en las dos bases de datos. Para comprobar el alcance del bloqueo, recibe un mismo lote ficticio en dos equipos y registra una excursión solo en uno.
 
 ## Abastecimiento y caja (Farmacia Privada)
 
