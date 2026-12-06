@@ -218,7 +218,7 @@ function ubicacionAction(
         : { accion: "CREAR_UBICACION" }),
       nombre: ubicacion?.nombre ?? "",
       tipo: ubicacion?.tipo ?? "BODEGA",
-      sucursalId: ubicacion?.sucursalId ?? sucursalId ?? "",
+      sucursalId: ubicacion ? (ubicacion.sucursalId ?? "") : (sucursalId ?? ""),
     },
     fields: [
       ...[

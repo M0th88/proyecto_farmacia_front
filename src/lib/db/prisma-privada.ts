@@ -12,7 +12,8 @@ const cachedClient = globalForPrisma.prismaPrivadaFefoDocumentos;
 export const prismaPrivada =
   cachedClient &&
   typeof cachedClient.ubicacionGeografica?.findMany === "function" &&
-  typeof cachedClient.devolucionCliente?.findMany === "function"
+  typeof cachedClient.devolucionCliente?.findMany === "function" &&
+  typeof cachedClient.casoRam?.findMany === "function"
     ? cachedClient
     : new PrismaClient({
         adapter: new PrismaPg({

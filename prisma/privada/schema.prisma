@@ -19,6 +19,43 @@ enum TipoMovimientoStock {
   TRASPASO
 }
 
+model EventoAuditoria {
+  id              Int      @id @default(autoincrement())
+  establecimiento String
+  sucursalId       Int?
+  actorId          Int
+  accion           String
+  entidad          String
+  entidadId        String?
+  resultado        String
+  motivo           String
+  correlacion      String   @db.Uuid
+  datos            Json?
+  creadoEn         DateTime @default(now())
+  revisarDesde     DateTime
+
+  @@index([sucursalId, id])
+  @@index([entidad, entidadId, id])
+  @@index([correlacion])
+  @@index([revisarDesde])
+}
+
+model AdjuntoPrivado {
+  id            String   @id @default(uuid()) @db.Uuid
+  tipo          String
+  entidadId     Int
+  sucursalId    Int?
+  mime          String
+  tamano        Int
+  contenido     Bytes
+  creadoPor     Int
+  creadoEn      DateTime @default(now())
+  revisarDesde  DateTime
+
+  @@index([tipo, entidadId, creadoEn])
+  @@index([revisarDesde])
+}
+
 model Rol {
   id          Int      @id @default(autoincrement())
   nombre      String   @unique
@@ -420,7 +457,7 @@ model Sucursal {
   recetas               Receta[]
   rechazosReceta        RechazoReceta[]
 
-  registrosControlados RegistroControlado[]
+  registrosControlados   RegistroControlado[]
 
   @@index([ubicacionGeograficaId])
 }
@@ -815,4 +852,63 @@ model MovimientoCaja {
   turno TurnoCaja @relation(fields: [turnoId], references: [id], onDelete: Cascade)
 
   @@index([turnoId])
+}
+
+model RegistroContingencia {
+  id          Int      @id @default(autoincrement())
+  clave       String   @unique
+  folio       String
+  sucursalId  Int?
+  ocurridaEn  DateTime
+  huella      String
+  operacionId Int      @unique
+  conciliadaPor Int
+  conciliadaEn DateTime @default(now())
+
+  @@index([sucursalId, id])
+}
+
+model CasoRam {
+  id             Int      @id @default(autoincrement())
+  sucursalId     Int?
+  estado         String   @default("REGISTRADA")
+  version        Int      @default(1)
+  medicamentoId  Int
+  medicamentoNombre String
+  loteId         Int?
+  numeroLote     String?
+  operacionId    Int?
+  detalleId      Int?
+  pacienteRef    String
+  observadaEn    DateTime
+  conocidaEn     DateTime
+  administradaEn DateTime?
+  reaccion       String
+  seriedad       String
+  evolucion      String
+  creadoPor      Int
+  referenteId    Int?
+  evidenciaFolio String?  @unique
+  evidenciaAdjuntoId String? @db.Uuid
+  notificadaEn   DateTime?
+  notificadaPor  Int?
+  cerradaEn      DateTime?
+  creadoEn       DateTime @default(now())
+  actualizadoEn  DateTime @updatedAt
+  historial      SeguimientoRam[]
+
+  @@index([sucursalId, estado, id])
+  @@index([creadoPor, id])
+}
+
+model SeguimientoRam {
+  id          Int      @id @default(autoincrement())
+  casoId      Int
+  actorId     Int
+  accion      String
+  detalle     String?
+  creadoEn    DateTime @default(now())
+  caso        CasoRam @relation(fields: [casoId], references: [id], onDelete: Restrict)
+
+  @@index([casoId, id])
 }

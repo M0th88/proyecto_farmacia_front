@@ -195,10 +195,18 @@ clients.asistencial.venta = {
     },
   ],
 };
+const eventos = [];
+clients.asistencial.eventoAuditoria = {
+  create: async ({ data }) => ({ id: eventos.push(data) }),
+};
 cookies.set("farmacia_asistencial_session", {
   value: session.createSessionToken("asistencial", 2, false),
 });
 const sales = load("../src/app/api/[farmacia]/ventas/route.ts", {
+  "@/lib/auditoria/eventos": load("../src/lib/auditoria/eventos.ts", {
+    "server-only": {},
+    "@/lib/types/auditoria": load("../src/lib/types/auditoria.ts"),
+  }),
   "@/lib/auth/pharmacy-route": { pharmacyRoute },
   "@/lib/auth/session": session,
   "@/lib/private/permissions": load("../src/lib/private/permissions.ts"),
@@ -217,6 +225,8 @@ async function ventas(farmacia, method, body) {
 const history = await ventas("asistencial", "GET");
 assert.equal(history.status, 200);
 assert.equal((await history.json())[0].id, 42);
+assert.equal(eventos[0].establecimiento, "asistencial");
+assert.equal(eventos[0].actorId, 2);
 const sale = {
   metodoPago: "DEBITO",
   items: [{ medicamentoId: 1, cantidad: 1 }],

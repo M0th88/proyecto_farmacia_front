@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { z } from "zod";
 import { AyudaModulo } from "@/components/ayuda-modulo";
+import { registrarEvento } from "@/lib/auditoria/eventos";
 import { requirePharmacySection } from "@/lib/auth/pharmacy-permissions";
 import {
   type PharmacyParams,
@@ -85,6 +86,13 @@ export default async function LibroControladosPage({
       ? reportesSimulacion(sucursalId, periodo)
       : null,
   ]);
+  await registrarEvento(prismaPrivada, pharmacy, user.id, {
+    accion: "CONSULTAR",
+    entidad: "LIBRO_CONTROLADOS",
+    sucursalId,
+    motivo: "LISTADO",
+    datos: { cantidad: registros.length },
+  });
   const descarga =
     sucursalId && !("error" in periodo)
       ? new URLSearchParams({
@@ -151,6 +159,7 @@ export default async function LibroControladosPage({
       )}
       {puedeFirmar && <ClasificarProducto productos={catalogo} />}
       <LibroControlados
+        puedeVerAdjuntos={canOperate(user, "adjuntos_protegidos")}
         key={seleccion}
         resumen={resumen}
         registros={registros}

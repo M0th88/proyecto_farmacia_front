@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { registrarEvento } from "@/lib/auditoria/eventos";
 import {
   confirmDeletion,
   deleteRecordSchema,
@@ -104,7 +105,8 @@ export const GET = pharmacyRoute(async (request, pharmacy, db) => {
   });
 });
 export const POST = pharmacyRoute(async (request, pharmacy, db) => {
-  if (!(await pharmacyAdmin(pharmacy))) return noAdmin();
+  const admin = await pharmacyAdmin(pharmacy);
+  if (!admin) return noAdmin();
   const parsed = entrada.safeParse(await request.json().catch(() => null));
   if (
     !parsed.success ||
@@ -121,13 +123,21 @@ export const POST = pharmacyRoute(async (request, pharmacy, db) => {
       { status: 400 },
     );
   try {
-    return Response.json(
-      await db.rol.create({
+    const rol = await db.$transaction(async (tx) => {
+      const creado = await tx.rol.create({
         data: { ...parsed.data, permisos: [...new Set(parsed.data.permisos)] },
         select: roleSelect,
-      }),
-      { status: 201 },
-    );
+      });
+      await registrarEvento(tx, pharmacy, admin.id, {
+        accion: "CREAR",
+        entidad: "ROL",
+        entidadId: creado.id,
+        motivo: "ADMINISTRACION",
+        datos: { permisosAgregados: creado.permisos },
+      });
+      return creado;
+    });
+    return Response.json(rol, { status: 201 });
   } catch {
     return Response.json(
       { error: "No se pudo crear el rol. Comprueba que el nombre sea único." },
@@ -136,7 +146,8 @@ export const POST = pharmacyRoute(async (request, pharmacy, db) => {
   }
 });
 export const PATCH = pharmacyRoute(async (request, pharmacy, db) => {
-  if (!(await pharmacyAdmin(pharmacy))) return noAdmin();
+  const admin = await pharmacyAdmin(pharmacy);
+  if (!admin) return noAdmin();
   const parsed = z
     .object({
       id: z.number().int().positive(),
@@ -153,25 +164,43 @@ export const PATCH = pharmacyRoute(async (request, pharmacy, db) => {
     parsed.data.nombre === "Administrador"
   )
     return Response.json({ error: "Permisos inválidos." }, { status: 400 });
-  const role = await db.rol.findUnique({
-    where: { id: parsed.data.id },
-  });
-  if (!role || role.nombre === "Administrador")
-    return Response.json(
-      { error: "Este rol no se puede modificar." },
-      { status: 400 },
-    );
   try {
-    return Response.json(
-      await db.rol.update({
-        where: { id: role.id },
-        data: {
-          nombre: parsed.data.nombre,
-          descripcion: parsed.data.descripcion,
-          permisos: [...new Set(parsed.data.permisos)],
-        },
-        select: roleSelect,
-      }),
+    return await db.$transaction(
+      async (tx) => {
+        const role = await tx.rol.findUnique({ where: { id: parsed.data.id } });
+        if (!role || role.nombre === "Administrador")
+          return Response.json(
+            { error: "Este rol no se puede modificar." },
+            { status: 400 },
+          );
+        const actualizado = await tx.rol.update({
+          where: { id: role.id },
+          data: {
+            nombre: parsed.data.nombre,
+            descripcion: parsed.data.descripcion,
+            permisos: [...new Set(parsed.data.permisos)],
+          },
+          select: roleSelect,
+        });
+        await registrarEvento(tx, pharmacy, admin.id, {
+          accion: "ACTUALIZAR",
+          entidad: "ROL",
+          entidadId: role.id,
+          motivo: "ADMINISTRACION",
+          datos: {
+            permisosAgregados: ALL_PRIVATE_PERMISSIONS.filter(
+              (p) =>
+                actualizado.permisos.includes(p) && !role.permisos.includes(p),
+            ),
+            permisosRetirados: ALL_PRIVATE_PERMISSIONS.filter(
+              (p) =>
+                role.permisos.includes(p) && !actualizado.permisos.includes(p),
+            ),
+          },
+        });
+        return Response.json(actualizado);
+      },
+      { isolationLevel: "Serializable" },
     );
   } catch {
     return Response.json(
@@ -192,22 +221,41 @@ export const DELETE = pharmacyRoute(async (request, pharmacy, db) => {
   );
   if (confirmation.error) return confirmation.error;
   try {
-    const role = await db.rol.findUnique({
-      where: { id: confirmation.record.id },
-      select: roleSelect,
-    });
-    if (!role)
-      return Response.json({ error: "El rol ya no existe." }, { status: 404 });
-    if (role.nombre === "Administrador" || role._count.usuarios > 0)
-      return Response.json(
-        {
-          error:
-            "No se puede eliminar el rol Administrador ni un rol con usuarios asignados.",
-        },
-        { status: 409 },
-      );
-    await db.rol.delete({ where: { id: role.id } });
-    return Response.json({ success: true });
+    return await db.$transaction(
+      async (tx) => {
+        const role = await tx.rol.findUnique({
+          where: { id: confirmation.record.id },
+          select: roleSelect,
+        });
+        if (!role)
+          return Response.json(
+            { error: "El rol ya no existe." },
+            { status: 404 },
+          );
+        if (role.nombre === "Administrador" || role._count.usuarios > 0)
+          return Response.json(
+            {
+              error:
+                "No se puede eliminar el rol Administrador ni un rol con usuarios asignados.",
+            },
+            { status: 409 },
+          );
+        await tx.rol.delete({ where: { id: role.id } });
+        await registrarEvento(tx, pharmacy, confirmation.adminId, {
+          accion: "ELIMINAR",
+          entidad: "ROL",
+          entidadId: role.id,
+          motivo: "ADMINISTRACION",
+          datos: {
+            permisosRetirados: ALL_PRIVATE_PERMISSIONS.filter((p) =>
+              role.permisos.includes(p),
+            ),
+          },
+        });
+        return Response.json({ success: true });
+      },
+      { isolationLevel: "Serializable" },
+    );
   } catch {
     return Response.json(
       {

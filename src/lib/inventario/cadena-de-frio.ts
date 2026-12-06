@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@/generated/asistencial/client";
 import type { Prisma as PrismaPrivada } from "@/generated/privada/client";
+import { registrarEvento } from "@/lib/auditoria/eventos";
 import type { Pharmacy } from "@/lib/auth/pharmacies";
 import type { PharmacyDb } from "@/lib/db/pharmacy-db";
 import { requireBranch } from "@/lib/private/branch-access";
@@ -406,6 +407,25 @@ async function resolver(
       usuarioId,
       clave: input.clave,
     },
+  });
+  const sucursalId =
+    farmacia === "privada"
+      ? (
+          await (
+            tx as unknown as PrismaPrivada.TransactionClient
+          ).ubicacionInventario.findUnique({
+            where: { id: incidente.equipo.ubicacionId },
+            select: { sucursalId: true },
+          })
+        )?.sucursalId
+      : undefined;
+  await registrarEvento(tx, farmacia, usuarioId, {
+    accion: "DECIDIR",
+    entidad: "CADENA_FRIO",
+    entidadId: incidente.id,
+    sucursalId,
+    motivo: input.decision === "LIBERAR" ? "LIBERACION" : input.decision,
+    datos: { registroId: decision.id },
   });
   if (input.decision === "MANTENER") return { id: decision.id };
   const baja = input.decision === "BAJA";

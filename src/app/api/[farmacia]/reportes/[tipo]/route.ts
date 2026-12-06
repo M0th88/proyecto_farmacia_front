@@ -1,3 +1,4 @@
+import { registrarEvento } from "@/lib/auditoria/eventos";
 import { isPharmacy } from "@/lib/auth/pharmacies";
 import { getPharmacyUser } from "@/lib/auth/session";
 import { pharmacyDb } from "@/lib/db/pharmacy-db";
@@ -29,18 +30,28 @@ export async function GET(request: Request, { params }: Params) {
   const user = await getPharmacyUser(farmacia);
   if (!user)
     return Response.json({ error: "Debes iniciar sesión." }, { status: 401 });
+  const sucursalId = farmacia === "privada" ? branchScope(user) : undefined;
+  const db = pharmacyDb(farmacia);
   if (
     !TIPOS_REPORTE[tipo].permisos.some((permission) =>
       roleHasPermission(user.rol, permission),
     )
-  )
+  ) {
+    await registrarEvento(db, farmacia, user.id, {
+      accion: "EXPORTAR",
+      entidad: "REPORTE",
+      entidadId: tipo,
+      sucursalId: sucursalId || null,
+      motivo: "PERMISO",
+      resultado: "DENEGADO",
+    });
     return Response.json(
       { error: "Tu rol no tiene acceso a este reporte." },
       { status: 403 },
     );
+  }
 
   const url = new URL(request.url);
-  const sucursalId = farmacia === "privada" ? branchScope(user) : undefined;
   if (sucursalId === 0)
     return new BranchAccessError(branchAssignmentMessage).toResponse();
   const formato = url.searchParams.get("formato") ?? "xlsx";
@@ -57,18 +68,20 @@ export async function GET(request: Request, { params }: Params) {
     return Response.json({ error: rango.error }, { status: 400 });
 
   try {
-    const reporte = await generarReporte(
-      pharmacyDb(farmacia),
-      tipo,
-      farmacia,
-      rango,
-      sucursalId,
-    );
+    const reporte = await generarReporte(db, tipo, farmacia, rango, sucursalId);
     const archivo =
       formato === "pdf" ? reportePdf(reporte) : await reporteXlsx(reporte);
     const sufijo = TIPOS_REPORTE[tipo].usaFechas
       ? `${rango.desde}_${rango.hasta}`
       : rango.hasta;
+    await registrarEvento(db, farmacia, user.id, {
+      accion: "EXPORTAR",
+      entidad: "REPORTE",
+      entidadId: tipo,
+      sucursalId,
+      motivo: "EXPORTACION",
+      datos: { formato },
+    });
     return new Response(new Uint8Array(archivo), {
       headers: {
         "Content-Type":
@@ -76,11 +89,12 @@ export async function GET(request: Request, { params }: Params) {
             ? "application/pdf"
             : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": `attachment; filename="reporte-${tipo}-${farmacia}-${sufijo}.${formato}"`,
-        "Cache-Control": "no-store",
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
       },
     });
-  } catch (error) {
-    console.error("Error al generar reporte", error);
+  } catch {
+    console.error("Error al generar reporte");
     return Response.json(
       { error: "No se pudo generar el reporte." },
       { status: 500 },

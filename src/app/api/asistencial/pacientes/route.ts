@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Prisma } from "@/generated/asistencial/client";
 import { fichaPaciente } from "@/lib/asistencial/dispensacion";
+import { registrarEvento } from "@/lib/auditoria/eventos";
 import { prismaAsistencial as db } from "@/lib/db/prisma-asistencial";
 import {
   pacienteSchema,
@@ -18,6 +19,13 @@ export async function GET(request: Request) {
   );
   if (!rut.success) return datosInvalidos(rut.error.issues);
   const ficha = await fichaPaciente(rut.data);
+  await registrarEvento(db, "asistencial", auth.user.id, {
+    accion: "CONSULTAR",
+    entidad: "PACIENTE",
+    entidadId: ficha?.id,
+    motivo: "FICHA",
+    resultado: ficha ? "PERMITIDO" : "NO_ENCONTRADO",
+  });
   return ficha
     ? Response.json(ficha, { headers: { "Cache-Control": "no-store" } })
     : Response.json(

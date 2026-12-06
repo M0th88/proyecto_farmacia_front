@@ -1,6 +1,7 @@
 import "server-only";
 import type { z } from "zod";
 import { Prisma } from "@/generated/privada/client";
+import { registrarEvento } from "@/lib/auditoria/eventos";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import {
   clasesFiscalizadas,
@@ -186,6 +187,13 @@ export function clasificarControl(
           controlRevisadoEn: new Date(),
         },
       });
+      await registrarEvento(tx, "privada", usuarioId, {
+        accion: "DECIDIR",
+        entidad: "LIBRO_CONTROLADOS",
+        entidadId: input.medicamentoId,
+        motivo: "CLASIFICACION",
+        datos: { clasificacion: input.clase },
+      });
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );
@@ -238,7 +246,7 @@ export function registrarMovimientoLibro(
           throw new LibroError(
             "El saldo debe coincidir con las existencias de la sucursal. Verifica el conteo y actualiza.",
           );
-        return tx.registroControlado.create({
+        const registro = await tx.registroControlado.create({
           data: {
             medicamentoId,
             sucursalId,
@@ -252,6 +260,14 @@ export function registrarMovimientoLibro(
             huellaOperacion,
           },
         });
+        await registrarEvento(tx, "privada", usuarioId, {
+          accion: "DECIDIR",
+          entidad: "LIBRO_CONTROLADOS",
+          entidadId: registro.id,
+          sucursalId,
+          motivo: tipo === "APERTURA" ? "APERTURA" : "CONCILIACION",
+        });
+        return registro;
       }
       const stock = await tx.stock.findFirst({
         where: {
@@ -303,6 +319,13 @@ export function registrarMovimientoLibro(
         },
       );
       if (!registro) throw new LibroError("No se pudo registrar la baja.");
+      await registrarEvento(tx, "privada", usuarioId, {
+        accion: "DECIDIR",
+        entidad: "LIBRO_CONTROLADOS",
+        entidadId: registro.id,
+        sucursalId,
+        motivo: "BAJA",
+      });
       return registro;
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -314,11 +337,25 @@ export async function firmarRegistros(
   usuarioId: number,
   sucursalId: number | null,
 ) {
-  const r = await prismaPrivada.registroControlado.updateMany({
-    where: { id: { in: ids }, sucursalId, firmadoEn: null },
-    data: { firmadoPor: usuarioId, firmadoEn: new Date() },
+  return prismaPrivada.$transaction(async (tx) => {
+    const registros = await tx.registroControlado.updateManyAndReturn({
+      where: { id: { in: ids }, sucursalId, firmadoEn: null },
+      data: { firmadoPor: usuarioId, firmadoEn: new Date() },
+      select: { id: true },
+    });
+    if (registros.length)
+      await registrarEvento(tx, "privada", usuarioId, {
+        accion: "FIRMAR",
+        entidad: "LIBRO_CONTROLADOS",
+        sucursalId,
+        motivo: "FIRMA",
+        datos: {
+          cantidad: registros.length,
+          registros: registros.map((r) => r.id),
+        },
+      });
+    return registros.length;
   });
-  return r.count;
 }
 
 export async function catalogoControlados() {

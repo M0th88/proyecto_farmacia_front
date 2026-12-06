@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Prisma } from "@/generated/asistencial/client";
 import type { Prisma as PrismaPrivada } from "@/generated/privada/client";
+import { registrarEvento } from "@/lib/auditoria/eventos";
 import { pharmacyRoute } from "@/lib/auth/pharmacy-route";
 import { getPharmacyUser } from "@/lib/auth/session";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
@@ -511,6 +512,25 @@ export const POST = pharmacyRoute(async (request, farmacia, db) => {
             },
           );
         else await tx.movimientoStock.create({ data: resolucion });
+        const sucursalCaso =
+          farmacia === "privada"
+            ? (
+                await (
+                  tx as unknown as PrismaPrivada.TransactionClient
+                ).ubicacionInventario.findUnique({
+                  where: { id: caso.stock.ubicacionId },
+                  select: { sucursalId: true },
+                })
+              )?.sucursalId
+            : undefined;
+        await registrarEvento(tx, farmacia, user.id, {
+          accion: "DECIDIR",
+          entidad: "CUARENTENA",
+          entidadId: caso.id,
+          sucursalId: sucursalCaso,
+          motivo: rechazo ? "RECHAZO" : "LIBERACION",
+          datos: { cantidad: caso.cantidad },
+        });
       },
       { isolationLevel: "Serializable" },
     );
@@ -519,7 +539,7 @@ export const POST = pharmacyRoute(async (request, farmacia, db) => {
     if (error instanceof BranchAccessError) return error.toResponse();
     if (error instanceof ConflictoInventario || error instanceof LibroError)
       return Response.json({ error: error.message }, { status: 409 });
-    console.error("Cuarentena:", error);
+    console.error("Error al guardar el cambio de cuarentena");
     return Response.json(
       { error: "No se pudo guardar el cambio." },
       { status: 500 },

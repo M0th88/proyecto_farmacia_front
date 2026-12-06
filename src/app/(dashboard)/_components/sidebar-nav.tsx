@@ -124,8 +124,11 @@ const groups: NavGroup[] = [
     icon: ChartColumnIncreasing,
     links: [
       { label: "Auditoría FEFO", href: "/auditoria-fefo" },
+      { label: "Auditoría de accesos", href: "/auditoria-de-accesos" },
       { label: "Inventario Histórico", href: "/inventario-historico" },
       { label: "Historial y Reportes", href: "/historial-y-reportes" },
+      { label: "Contingencia", href: "/contingencia" },
+      { label: "Farmacovigilancia", href: "/farmacovigilancia" },
       { label: "Caja del Día", href: "/caja-del-dia" },
       { label: "Recetas", href: "/recetas", solo: "privada" },
       {

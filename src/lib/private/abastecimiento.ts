@@ -40,13 +40,8 @@ export async function recibirOrden(
     }),
     async (tx) => {
       requireBranch(sucursalId);
-      await exigirUbicacionActiva(tx, input.ubicacionId);
-      if (sucursalId !== undefined) {
-        const ubicacion = await tx.ubicacionInventario.findUnique({
-          where: { id: input.ubicacionId },
-        });
-        requireBranch(sucursalId, ubicacion?.sucursalId ?? null);
-      }
+      const ubicacion = await exigirUbicacionActiva(tx, input.ubicacionId);
+      requireBranch(sucursalId, ubicacion.sucursalId);
       const orden = await tx.ordenCompra.findUnique({
         where: { id: ordenId },
         include: { items: true },

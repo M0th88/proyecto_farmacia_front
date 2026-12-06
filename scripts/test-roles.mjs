@@ -26,6 +26,10 @@ function load(path, dependencies = {}) {
   return loadedModule.exports;
 }
 const permissions = load("../src/lib/private/permissions.ts");
+const auditoria = load("../src/lib/auditoria/eventos.ts", {
+  "server-only": {},
+});
+const eventoAuditoria = { create: async () => ({ id: 1 }) };
 const { roleProfileSchema } = load("../src/lib/types/roles.ts", {
   "@/lib/private/permissions": permissions,
 });
@@ -46,6 +50,7 @@ const { requirePharmacySection } = load(
   },
 );
 const routeDependencies = {
+  "@/lib/auditoria/eventos": auditoria,
   "@/lib/auth/pharmacy-route": {
     pharmacyRoute: (handler) => (request) =>
       handler(request, "privada", {
@@ -58,8 +63,10 @@ const routeDependencies = {
 };
 let salesWhere;
 const privateRouteDependencies = {
+  "@/lib/auditoria/eventos": auditoria,
   "@/lib/db/prisma-privada": {
     prismaPrivada: {
+      eventoAuditoria,
       medicamento: { findMany: async () => [] },
       venta: {
         findMany: async ({ where }) => {
@@ -231,6 +238,7 @@ const db = {
   },
 };
 const route = load("../src/app/api/[farmacia]/admin/roles/route.ts", {
+  "@/lib/auditoria/eventos": auditoria,
   "@/lib/auth/confirm-deletion": load("../src/lib/auth/confirm-deletion.ts", {
     "server-only": {},
     "./session": {
@@ -247,11 +255,15 @@ const route = load("../src/app/api/[farmacia]/admin/roles/route.ts", {
   }),
   "@/lib/auth/pharmacy-route": {
     pharmacyRoute: (handler) => (request) =>
-      handler(request, "privada", { rol: db }),
+      handler(request, "privada", {
+        rol: db,
+        $transaction: async (operacion) =>
+          operacion({ rol: db, eventoAuditoria }),
+      }),
   },
   "@/lib/db/prisma-privada": { prismaPrivada: { rol: db } },
   "@/lib/private/admin": {
-    pharmacyAdmin: async () => admin,
+    pharmacyAdmin: async () => (admin ? { id: 99 } : null),
     noAdmin: () => Response.json({ error: "Forbidden" }, { status: 403 }),
   },
   "@/lib/private/permissions": permissions,

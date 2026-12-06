@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { AyudaModulo } from "@/components/ayuda-modulo";
+import { registrarEvento } from "@/lib/auditoria/eventos";
 import { pharmacies } from "@/lib/auth/pharmacies";
 import { resolvePharmacy } from "@/lib/auth/pharmacy-scope";
 import { requirePharmacyUser } from "@/lib/auth/session";
@@ -66,6 +67,17 @@ export default async function DocumentoVentaPage({
     },
   });
   if (!venta) notFound();
+  const sucursalId =
+    "sucursalId" in venta && typeof venta.sucursalId === "number"
+      ? venta.sucursalId
+      : undefined;
+  await registrarEvento(pharmacyDb(pharmacy), pharmacy, user.id, {
+    accion: "CONSULTAR",
+    entidad: "VENTA",
+    entidadId: venta.id,
+    sucursalId,
+    motivo: "COMPROBANTE",
+  });
 
   const tipo =
     venta.tipoDocumento === "FACTURA"

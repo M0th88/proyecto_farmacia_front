@@ -1,5 +1,6 @@
 import bcrypt from "bcrypt";
 import { z } from "zod";
+import { registrarEvento } from "@/lib/auditoria/eventos";
 import {
   confirmDeletion,
   deleteRecordSchema,
@@ -86,7 +87,8 @@ export const GET = pharmacyRoute(async (request, pharmacy, db) => {
 });
 
 export const POST = pharmacyRoute(async (request, pharmacy, db) => {
-  if (!(await pharmacyAdmin(pharmacy))) return noAdmin();
+  const admin = await pharmacyAdmin(pharmacy);
+  if (!admin) return noAdmin();
   const parsed = createSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success)
     return Response.json(
@@ -125,19 +127,35 @@ export const POST = pharmacyRoute(async (request, pharmacy, db) => {
         { error: "El correo o RUT pertenece a otra cuenta o farmacia." },
         { status: 409 },
       );
-    const created = await db.usuario.create({
-      data: {
-        ...profile,
-        sucursalId:
-          pharmacy === "privada" && role.nombre !== "Administrador"
-            ? profile.sucursalId
-            : null,
-        apellido: profile.apellido || null,
-        telefono: profile.telefono || null,
-        email: profile.email.toLowerCase(),
-        password: await bcrypt.hash(password, 12),
-      },
-      select: userSelect,
+    const hash = await bcrypt.hash(password, 12);
+    const created = await db.$transaction(async (tx) => {
+      const creado = await tx.usuario.create({
+        data: {
+          ...profile,
+          sucursalId:
+            pharmacy === "privada" && role.nombre !== "Administrador"
+              ? profile.sucursalId
+              : null,
+          apellido: profile.apellido || null,
+          telefono: profile.telefono || null,
+          email: profile.email.toLowerCase(),
+          password: hash,
+        },
+        select: userSelect,
+      });
+      await registrarEvento(tx, pharmacy, admin.id, {
+        accion: "CREAR",
+        entidad: "USUARIO",
+        entidadId: creado.id,
+        sucursalId: creado.sucursalId,
+        motivo: "ADMINISTRACION",
+        datos: {
+          rolActual: creado.rolId,
+          activoActual: creado.activo,
+          sucursalActual: creado.sucursalId,
+        },
+      });
+      return creado;
     });
     return Response.json(serializeUser(created), { status: 201 });
   } catch {
@@ -163,7 +181,14 @@ export const PATCH = pharmacyRoute(async (request, pharmacy, db) => {
   const { id, password, ...profile } = parsed.data;
   const target = await db.usuario.findUnique({
     where: { id },
-    select: { id: true, email: true, rut: true, rolId: true, sucursalId: true },
+    select: {
+      id: true,
+      email: true,
+      rut: true,
+      rolId: true,
+      sucursalId: true,
+      activo: true,
+    },
   });
   if (!target)
     return Response.json({ error: "Perfil no encontrado." }, { status: 404 });
@@ -230,26 +255,45 @@ export const PATCH = pharmacyRoute(async (request, pharmacy, db) => {
         { error: "El correo o RUT pertenece a otra cuenta o farmacia." },
         { status: 409 },
       );
-    const updated = await db.usuario.update({
-      where: { id },
-      select: userSelect,
-      data: {
-        ...profile,
-        sucursalId:
-          pharmacy === "privada" && role.nombre !== "Administrador"
-            ? sucursalId
-            : null,
-        ...(profile.email !== undefined
-          ? { email: profile.email.toLowerCase() }
-          : {}),
-        ...(profile.apellido !== undefined
-          ? { apellido: profile.apellido || null }
-          : {}),
-        ...(profile.telefono !== undefined
-          ? { telefono: profile.telefono || null }
-          : {}),
-        ...(password ? { password: await bcrypt.hash(password, 12) } : {}),
-      },
+    const hash = password ? await bcrypt.hash(password, 12) : undefined;
+    const updated = await db.$transaction(async (tx) => {
+      const actualizado = await tx.usuario.update({
+        where: target,
+        select: userSelect,
+        data: {
+          ...profile,
+          sucursalId:
+            pharmacy === "privada" && role.nombre !== "Administrador"
+              ? sucursalId
+              : null,
+          ...(profile.email !== undefined
+            ? { email: profile.email.toLowerCase() }
+            : {}),
+          ...(profile.apellido !== undefined
+            ? { apellido: profile.apellido || null }
+            : {}),
+          ...(profile.telefono !== undefined
+            ? { telefono: profile.telefono || null }
+            : {}),
+          password: hash,
+        },
+      });
+      await registrarEvento(tx, pharmacy, admin.id, {
+        accion: "ACTUALIZAR",
+        entidad: "USUARIO",
+        entidadId: actualizado.id,
+        sucursalId: actualizado.sucursalId ?? target.sucursalId,
+        motivo: "ADMINISTRACION",
+        datos: {
+          rolAnterior: target.rolId,
+          rolActual: actualizado.rolId,
+          activoAnterior: target.activo,
+          activoActual: actualizado.activo,
+          sucursalAnterior: target.sucursalId,
+          sucursalActual: actualizado.sucursalId,
+        },
+      });
+      return actualizado;
     });
     return Response.json(serializeUser(updated));
   } catch {
@@ -278,7 +322,14 @@ export const DELETE = pharmacyRoute(async (request, pharmacy, db) => {
     );
   const target = await db.usuario.findUnique({
     where: { id },
-    select: { id: true, email: true, rut: true },
+    select: {
+      id: true,
+      email: true,
+      rut: true,
+      sucursalId: true,
+      rolId: true,
+      activo: true,
+    },
   });
   if (!target)
     return Response.json({ error: "Perfil no encontrado." }, { status: 404 });
@@ -290,7 +341,21 @@ export const DELETE = pharmacyRoute(async (request, pharmacy, db) => {
       { status: 403 },
     );
   try {
-    await db.usuario.delete({ where: { id: target.id } });
+    await db.$transaction(async (tx) => {
+      await tx.usuario.delete({ where: target });
+      await registrarEvento(tx, pharmacy, confirmation.adminId, {
+        accion: "ELIMINAR",
+        entidad: "USUARIO",
+        entidadId: target.id,
+        sucursalId: target.sucursalId,
+        motivo: "ADMINISTRACION",
+        datos: {
+          rolAnterior: target.rolId,
+          activoAnterior: target.activo,
+          sucursalAnterior: target.sucursalId,
+        },
+      });
+    });
     return Response.json({ success: true });
   } catch {
     return Response.json(

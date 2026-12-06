@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, PenLine } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
+import { AdjuntosProtegidos } from "@/components/adjuntos-protegidos";
 import { Modal } from "@/components/ui/modal";
 import type {
   RegistroLibro,
@@ -33,6 +34,7 @@ export function LibroControlados({
   filtro,
   sucursalId,
   puedeFirmar,
+  puedeVerAdjuntos,
 }: {
   resumen: ResumenControlado[];
   registros: RegistroLibro[];
@@ -45,6 +47,7 @@ export function LibroControlados({
   };
   sucursalId: number | null;
   puedeFirmar: boolean;
+  puedeVerAdjuntos: boolean;
 }) {
   const router = useRouter();
   const id = useId();
@@ -349,6 +352,14 @@ export function LibroControlados({
                             .filter(Boolean)
                             .join(" · ")}
                         </small>
+                      )}
+                      {puedeVerAdjuntos && (
+                        <AdjuntosProtegidos
+                          farmacia="privada"
+                          tipo="LIBRO_CONTROLADOS"
+                          entidadId={r.id}
+                          puedeSubir={puedeFirmar}
+                        />
                       )}
                       {r.receta && (
                         <small className={styles.receta}>

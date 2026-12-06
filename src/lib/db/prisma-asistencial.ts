@@ -8,10 +8,15 @@ if (!connectionString)
 const globalForPrisma = globalThis as unknown as {
   prismaAsistencialOperativa?: PrismaClient;
 };
+const cachedClient = globalForPrisma.prismaAsistencialOperativa;
 export const prismaAsistencial =
-  globalForPrisma.prismaAsistencialOperativa ??
-  new PrismaClient({
-    adapter: new PrismaPg({ connectionString, connectionTimeoutMillis: 3000 }),
-  });
+  cachedClient && typeof cachedClient.casoRam?.findMany === "function"
+    ? cachedClient
+    : new PrismaClient({
+        adapter: new PrismaPg({
+          connectionString,
+          connectionTimeoutMillis: 3000,
+        }),
+      });
 if (process.env.NODE_ENV !== "production")
   globalForPrisma.prismaAsistencialOperativa = prismaAsistencial;
