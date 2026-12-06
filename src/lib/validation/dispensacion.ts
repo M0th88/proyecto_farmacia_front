@@ -41,6 +41,7 @@ const nombre = (campo: string) =>
 
 export const dispensacionSchema = z.object({
   claveOperacion: z.uuid(),
+  pendienteId: z.int32().positive().optional(),
   pacienteRut: rutSchema("RUT del paciente"),
   programaId: z.number().int().positive("Selecciona el programa."),
   receta: z.object({
@@ -59,14 +60,28 @@ export const dispensacionSchema = z.object({
   observaciones: z.string().trim().max(300).default(""),
   items: z
     .array(
-      z.object({
-        medicamentoId: z.number().int().positive(),
-        cantidad: z
-          .number()
-          .int("Las cantidades deben ser enteras.")
-          .positive("Las cantidades deben ser mayores que cero.")
-          .max(10_000),
-      }),
+      z
+        .object({
+          medicamentoId: z.number().int().positive(),
+          cantidad: z
+            .number()
+            .int("Las cantidades deben ser enteras.")
+            .positive("Las cantidades deben ser mayores que cero.")
+            .max(10_000),
+          entregar: z.number().int().min(0).max(10_000).optional(),
+          prescrita: z.number().int().min(1).max(100_000).optional(),
+          indicacion: z.string().trim().max(240).optional(),
+        })
+        .refine(
+          ({ cantidad, entregar }) =>
+            entregar === undefined || entregar <= cantidad,
+          "La entrega no puede superar la cantidad solicitada.",
+        )
+        .refine(
+          ({ cantidad, prescrita }) =>
+            prescrita === undefined || cantidad <= prescrita,
+          "La cantidad solicitada no puede superar la prescrita.",
+        ),
     )
     .min(1, "Agrega al menos un medicamento.")
     .max(30),

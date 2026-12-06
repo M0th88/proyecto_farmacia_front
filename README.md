@@ -316,6 +316,8 @@ La farmacia asistencial no vende: **entrega sin costo** a pacientes inscritos en
 
 El acceso **Dispensación** del navbar abre `/asistencial/dispensacion`. Las rutas anteriores `/asistencial/punto-de-venta` y `/asistencial/pos` redirigen a esa página. El Panel muestra las dispensaciones y unidades entregadas de los últimos 14 días para quienes tienen permiso de dispensación o indicadores.
 
+La receta se registra por medicamento: cantidad prescrita e indicaciones opcionales, separadas de las unidades solicitadas para el retiro. Al confirmar se abre `/asistencial/dispensacion/comprobante/:id`, también disponible desde el historial, para imprimir o descargar el PDF interno. El comprobante muestra el saldo al terminar esa operación, aunque se complete después; en registros antiguos no se infieren cantidades prescritas que nunca se guardaron.
+
 Las ventas asistenciales anteriores siguen disponibles en **Historial y Reportes**, incluyendo búsqueda por número, documentos y exportaciones según los permisos existentes. `GET /api/asistencial/ventas` conserva la consulta y `POST` y `PATCH` responden `405`. Las nuevas entregas se registran con `POST /api/asistencial/dispensaciones`.
 
 | Ruta | Qué hace | Permiso |

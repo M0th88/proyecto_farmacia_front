@@ -168,6 +168,7 @@ for (const [antes, despues] of [
         dispensaciones: [],
       }),
     },
+    dispensacion: { findMany: async () => [] },
     dispensacionDetalle: { groupBy: async () => [] },
     stock: {
       findMany: async ({ where }) => {

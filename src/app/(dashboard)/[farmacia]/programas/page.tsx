@@ -34,7 +34,7 @@ export default async function ProgramasPage({ params }: PharmacyParams) {
       _count: {
         select: {
           inscripciones: { where: { activo: true } },
-          dispensaciones: true,
+          dispensaciones: { where: { detalles: { some: {} } } },
         },
       },
     },

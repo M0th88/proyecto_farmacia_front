@@ -248,12 +248,198 @@ try {
     ).rows[0].n,
     4,
   );
+  const parcialId = await medicamento(true);
+  await lote(parcialId, dia(1), 20);
+  const parcial = {
+    ...input,
+    claveOperacion: randomUUID(),
+    items: [
+      {
+        medicamentoId: parcialId,
+        prescrita: 90,
+        indicacion: "Indicación ficticia de prueba",
+        cantidad: 30,
+        entregar: 20,
+      },
+    ],
+  };
+  assert.equal(
+    (
+      await entregar(primero, {
+        ...parcial,
+        items: [{ ...parcial.items[0], prescrita: 29 }],
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await entregar(primero, {
+        ...parcial,
+        claveOperacion: randomUUID(),
+        items: [{ medicamentoId: parcialId, cantidad: 30, entregar: 19 }],
+      })
+    ).status,
+    409,
+  );
+  const aceptada = await entregar(primero, parcial);
+  assert.equal(aceptada.status, 201, JSON.stringify(aceptada.body));
+  assert.equal(aceptada.body.entregadas, 20);
+  assert.equal(aceptada.body.pendientes, 10);
+  assert.deepEqual(await entregar(primero, parcial), aceptada);
+  assert.equal(
+    (
+      await entregar(primero, {
+        ...parcial,
+        items: [{ ...parcial.items[0], indicacion: "Cambiada" }],
+      })
+    ).status,
+    409,
+  );
+  const origen = aceptada.body.id;
+  assert.equal(
+    (await entregar(primero, { ...parcial, claveOperacion: randomUUID() }))
+      .status,
+    409,
+  );
+
+  const saldo = async () =>
+    (
+      await query(
+        'SELECT pendiente FROM "DispensacionSolicitud" WHERE "dispensacionId" = $1',
+        [origen],
+      )
+    ).rows[0].pendiente;
+  assert.equal(await saldo(), 10);
+  const nuevaRemesa = await lote(parcialId, dia(2), 12);
+  const retoma = {
+    ...input,
+    pendienteId: origen,
+    items: [{ medicamentoId: parcialId, cantidad: 10 }],
+  };
+  assert.equal(
+    (
+      await entregar(primero, {
+        ...retoma,
+        claveOperacion: randomUUID(),
+        items: [{ ...retoma.items[0], indicacion: "Intento de cambio" }],
+      })
+    ).status,
+    409,
+  );
+  const completadas = await Promise.all([
+    entregar(primero, { ...retoma, claveOperacion: randomUUID() }),
+    entregar(segundo, { ...retoma, claveOperacion: randomUUID() }),
+  ]);
+  assert.deepEqual(completadas.map(({ status }) => status).sort(), [201, 409]);
+  assert.equal(await saldo(), 0);
+  const completada = completadas.find(({ status }) => status === 201);
+  const [original, final] = await Promise.all(
+    [origen, completada.body.id].map(async (id) => {
+      const r = await fetchLocal(
+        `/asistencial/dispensacion/comprobante/${id}`,
+        {
+          headers: { cookie: primero },
+        },
+      );
+      assert.equal(r.status, 200);
+      const html = await r.text();
+      assert.match(html, /Comprobante de retiro/);
+      assert.match(html, /Descargar PDF/);
+      assert.match(html, /Imprimir o guardar como PDF/);
+      assert.match(html, /Indicación ficticia de prueba/);
+      return html;
+    }),
+  );
+  // Reimprimir la primera entrega conserva el saldo de aquel retiro.
+  assert.match(original, /<td>90<\/td><td>30<\/td><td>20<\/td><td>10<\/td>/);
+  assert.match(final, /<td>90<\/td><td>10<\/td><td>10<\/td><td>0<\/td>/);
+  const rutaPdf = `/api/asistencial/dispensaciones/${origen}/comprobante`;
+  const sinSesion = await fetchLocal(rutaPdf);
+  assert.equal(sinSesion.status, 401);
+  const pdf = await fetchLocal(rutaPdf, { headers: { cookie: primero } });
+  assert.equal(pdf.status, 200);
+  assert.equal(pdf.headers.get("content-type"), "application/pdf");
+  assert.equal(pdf.headers.get("cache-control"), "private, no-store");
+  assert.equal(
+    pdf.headers.get("content-disposition"),
+    `attachment; filename="comprobante-retiro-${origen}.pdf"`,
+  );
+  assert.equal(
+    Buffer.from(await pdf.arrayBuffer())
+      .subarray(0, 5)
+      .toString(),
+    "%PDF-",
+  );
+  assert.equal(
+    (
+      await query('SELECT cantidad FROM "Stock" WHERE "loteId" = $1', [
+        nuevaRemesa,
+      ])
+    ).rows[0].cantidad,
+    2,
+  );
+
+  const sinStock = await medicamento(true);
+  const pendiente = await entregar(primero, {
+    ...input,
+    claveOperacion: randomUUID(),
+    items: [{ medicamentoId: sinStock, cantidad: 5, entregar: 0 }],
+  });
+  assert.equal(pendiente.status, 201, JSON.stringify(pendiente.body));
+  assert.equal(pendiente.body.entregadas, 0);
+  assert.equal(pendiente.body.pendientes, 5);
+  assert.equal(
+    (
+      await query(
+        'SELECT 1 FROM "DispensacionDetalle" WHERE "dispensacionId" = $1',
+        [pendiente.body.id],
+      )
+    ).rowCount,
+    0,
+  );
+  const fichaActualizada = await fetchLocal(
+    `/api/asistencial/pacientes?rut=${encodeURIComponent(pacienteRut)}`,
+    { headers: { cookie: primero } },
+  );
+  assert.equal(fichaActualizada.status, 200);
+  const pendientesVisibles = (await fichaActualizada.json()).pendientes;
+  assert.ok(!pendientesVisibles.some((p) => p.id === origen));
+  assert.ok(pendientesVisibles.some((p) => p.id === pendiente.body.id));
+  const [bandeja, retomar, campana] = await Promise.all([
+    fetchLocal("/asistencial/dispensacion?vista=pendientes", {
+      headers: { cookie: primero },
+    }),
+    fetchLocal(`/asistencial/dispensacion?pendiente=${pendiente.body.id}`, {
+      headers: { cookie: primero },
+    }),
+    fetchLocal("/api/asistencial/notificaciones", {
+      headers: { cookie: primero },
+    }),
+  ]);
+  assert.equal(bandeja.status, 200);
+  assert.match(
+    await bandeja.text(),
+    new RegExp(`Retomar pendiente #${pendiente.body.id}`),
+  );
+  assert.equal(retomar.status, 200);
+  assert.match(await retomar.text(), /Pendientes del paciente/);
+  assert.equal(campana.status, 200);
+  assert.ok(
+    (await campana.json()).some(
+      (alerta) => alerta.ruta === "/dispensacion?vista=pendientes",
+    ),
+  );
   console.log(
-    "Dispensación: FEFO, stock apto, reintentos y última unidad concurrente verificados.",
+    "Dispensación: FEFO, reintentos, entrega parcial, sin stock, saldo concurrente, bandeja y notificaciones verificados.",
   );
 } finally {
   try {
     if (pacienteId) {
+      await query(
+        'DELETE FROM "Dispensacion" WHERE "pacienteId" = $1 AND "pendienteId" IS NOT NULL',
+        [pacienteId],
+      );
       await query('DELETE FROM "Dispensacion" WHERE "pacienteId" = $1', [
         pacienteId,
       ]);

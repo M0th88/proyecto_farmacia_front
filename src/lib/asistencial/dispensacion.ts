@@ -65,8 +65,50 @@ async function usadoEnMes(tx: Tx, pacienteId: number, hoy: string) {
   return new Map(filas.map((f) => [f.medicamentoId, f._sum.cantidad ?? 0]));
 }
 
+const detallePendiente = {
+  id: true,
+  programaId: true,
+  programa: { select: { nombre: true } },
+  fechaReceta: true,
+  folioReceta: true,
+  medicoRut: true,
+  medicoNombre: true,
+  paciente: { select: { rut: true, nombre: true } },
+  solicitudes: {
+    where: { pendiente: { gt: 0 } },
+    select: {
+      medicamentoId: true,
+      pendiente: true,
+      prescrita: true,
+      indicacion: true,
+      medicamento: { select: { nombre: true, concentracion: true } },
+    },
+  },
+} satisfies Prisma.DispensacionSelect;
+
+export function listarPendientes(pacienteId?: number, antes?: number) {
+  return db.dispensacion.findMany({
+    where: {
+      pacienteId,
+      id: antes === undefined ? undefined : { lt: antes },
+      solicitudes: { some: { pendiente: { gt: 0 } } },
+    },
+    select: detallePendiente,
+    orderBy: { id: "desc" },
+    take: 31,
+  });
+}
+
+export async function fichaDesdePendiente(id: number) {
+  const origen = await db.dispensacion.findFirst({
+    where: { id, solicitudes: { some: { pendiente: { gt: 0 } } } },
+    select: { paciente: { select: { rut: true } } },
+  });
+  return origen ? fichaPaciente(origen.paciente.rut, id) : null;
+}
+
 /** Ficha del paciente para la pantalla de dispensación. */
-export async function fichaPaciente(rut: string) {
+export async function fichaPaciente(rut: string, pendienteId?: number) {
   const paciente = await db.paciente.findUnique({
     where: { rut },
     include: {
@@ -95,6 +137,7 @@ export async function fichaPaciente(rut: string) {
         take: 10,
         include: {
           programa: { select: { nombre: true } },
+          solicitudes: { select: { solicitada: true } },
           detalles: {
             include: { medicamento: { select: { nombre: true } } },
           },
@@ -108,7 +151,15 @@ export async function fichaPaciente(rut: string) {
   const ids = paciente.inscripciones.flatMap((i) =>
     i.programa.medicamentos.map((m) => m.medicamentoId),
   );
-  const stock = await stockDisponible(db, ids, hoy);
+  const [stock, pendientes] = await Promise.all([
+    stockDisponible(db, ids, hoy),
+    pendienteId === undefined
+      ? listarPendientes(paciente.id)
+      : db.dispensacion.findMany({
+          where: { pacienteId: paciente.id, id: pendienteId },
+          select: detallePendiente,
+        }),
+  ]);
   const disponible = (id: number) =>
     stock
       .filter((s) => s.lote.medicamentoId === id)
@@ -124,6 +175,28 @@ export async function fichaPaciente(rut: string) {
     nombre: paciente.nombre,
     prevision: paciente.prevision,
     tramoFonasa: paciente.tramoFonasa,
+    pendientes: pendientes
+      .filter((p) => p.solicitudes.length > 0)
+      .map((p) => ({
+        id: p.id,
+        programaId: p.programaId,
+        programa: p.programa.nombre,
+        receta: {
+          folio: p.folioReceta ?? "",
+          medicoRut: p.medicoRut,
+          medicoNombre: p.medicoNombre,
+          fecha: p.fechaReceta.toISOString().slice(0, 10),
+        },
+        items: p.solicitudes.map((s) => ({
+          medicamentoId: s.medicamentoId,
+          cantidad: s.pendiente,
+          prescrita: s.prescrita,
+          indicacion: s.indicacion,
+          nombre: [s.medicamento.nombre, s.medicamento.concentracion]
+            .filter(Boolean)
+            .join(" · "),
+        })),
+      })),
     programas: paciente.inscripciones.map((i) => {
       const vigente =
         i.activo &&
@@ -153,6 +226,12 @@ export async function fichaPaciente(rut: string) {
     }),
     historial: paciente.dispensaciones.map((d) => ({
       id: d.id,
+      pendienteId: d.pendienteId,
+      sinEntrega: !d.detalles.length,
+      quedaronPendientes: d.solicitudes.length
+        ? d.solicitudes.reduce((total, item) => total + item.solicitada, 0) -
+          d.detalles.reduce((total, item) => total + item.cantidad, 0)
+        : 0,
       fecha: fecha.format(d.creadaEn),
       programa: d.programa.nombre,
       retira: d.retiraNombre
@@ -188,6 +267,15 @@ async function dispensacionConfirmada(
       retiraNombre: true,
       retiraParentesco: true,
       observaciones: true,
+      pendienteId: true,
+      solicitudes: {
+        select: {
+          medicamentoId: true,
+          solicitada: true,
+          prescrita: true,
+          indicacion: true,
+        },
+      },
       detalles: { select: { medicamentoId: true, cantidad: true } },
     },
   });
@@ -199,7 +287,11 @@ async function dispensacionConfirmada(
       medicamentoId,
       (cantidades.get(medicamentoId) ?? 0) + cantidad,
     );
+  const solicitadas = new Map(
+    entrega.solicitudes.map((s) => [s.medicamentoId, s]),
+  );
   if (
+    entrega.pendienteId !== (input.pendienteId ?? null) ||
     entrega.usuarioId !== usuarioId ||
     entrega.paciente.rut !== input.pacienteRut ||
     entrega.programaId !== input.programaId ||
@@ -211,16 +303,37 @@ async function dispensacionConfirmada(
     entrega.retiraNombre !== (input.retira?.nombre ?? null) ||
     entrega.retiraParentesco !== (input.retira?.parentesco ?? null) ||
     (entrega.observaciones ?? "") !== input.observaciones ||
-    cantidades.size !== input.items.length ||
+    (solicitadas.size || cantidades.size) !== input.items.length ||
     !input.items.every(
-      ({ medicamentoId, cantidad }) =>
-        cantidades.get(medicamentoId) === cantidad,
+      ({ medicamentoId, cantidad, entregar, prescrita, indicacion }) => {
+        const linea = solicitadas.get(medicamentoId);
+        return (
+          (linea?.solicitada ?? cantidades.get(medicamentoId)) === cantidad &&
+          (cantidades.get(medicamentoId) ?? 0) === (entregar ?? cantidad) &&
+          (input.pendienteId
+            ? prescrita === undefined && !indicacion
+            : (linea?.prescrita ?? undefined) === prescrita &&
+              (linea?.indicacion ?? "") === (indicacion ?? ""))
+        );
+      },
     )
   )
     throw new DispensacionError(
       "La clave ya corresponde a otra entrega. Consulta el historial antes de registrar una nueva.",
     );
-  return { id: entrega.id };
+  return resumenEntrega(entrega.id, input);
+}
+
+function resumenEntrega(id: number, input: DispensacionInput) {
+  const solicitadas = input.items.reduce(
+    (total, item) => total + item.cantidad,
+    0,
+  );
+  const entregadas = input.items.reduce(
+    (total, item) => total + (item.entregar ?? item.cantidad),
+    0,
+  );
+  return { id, entregadas, pendientes: solicitadas - entregadas };
 }
 
 /** Registra una entrega sin costo con asignación FEFO, en una transacción. */
@@ -284,7 +397,15 @@ function registrarDispensacion(
           programaId: input.programaId,
         },
       },
-      include: { programa: { include: { medicamentos: true } } },
+      include: {
+        programa: {
+          include: {
+            medicamentos: {
+              include: { medicamento: { select: { activo: true } } },
+            },
+          },
+        },
+      },
     });
     const desde = inscripcion?.desde.toISOString().slice(0, 10);
     const hasta = inscripcion?.hasta?.toISOString().slice(0, 10);
@@ -298,6 +419,76 @@ function registrarDispensacion(
         "El paciente no tiene una inscripción vigente en ese programa.",
       );
 
+    const faltantes = input.items.some(
+      ({ cantidad, entregar }) => (entregar ?? cantidad) < cantidad,
+    );
+    if (
+      (contingencia && input.pendienteId) ||
+      (faltantes && (contingencia || input.pendienteId))
+    )
+      throw new DispensacionError(
+        "Esta operación no admite generar otro pendiente.",
+      );
+
+    const alcance = {
+      pacienteId: paciente.id,
+      programaId: input.programaId,
+      folioReceta: input.receta.folio || null,
+      medicoRut: input.receta.medicoRut,
+      fechaReceta: fechaDb(input.receta.fecha),
+    };
+    if (input.pendienteId) {
+      if (
+        input.items.some(
+          ({ prescrita, indicacion }) => prescrita !== undefined || indicacion,
+        )
+      )
+        throw new DispensacionError(
+          "Al retomar un pendiente se conservan los datos de la receta original.",
+        );
+      const origen = await tx.dispensacion.findFirst({
+        where: {
+          ...alcance,
+          id: input.pendienteId,
+          medicoNombre: input.receta.medicoNombre,
+        },
+        select: {
+          solicitudes: { select: { medicamentoId: true, pendiente: true } },
+        },
+      });
+      if (
+        !origen ||
+        input.items.some(
+          ({ medicamentoId, cantidad }) =>
+            cantidad >
+            (origen.solicitudes.find((s) => s.medicamentoId === medicamentoId)
+              ?.pendiente ?? 0),
+        )
+      )
+        throw new DispensacionError(
+          "El saldo cambió o no corresponde a la receta. Actualiza la ficha.",
+        );
+    } else if (!contingencia) {
+      const abierto = await tx.dispensacion.findFirst({
+        where: {
+          ...alcance,
+          solicitudes: {
+            some: {
+              medicamentoId: {
+                in: input.items.map(({ medicamentoId }) => medicamentoId),
+              },
+              pendiente: { gt: 0 },
+            },
+          },
+        },
+        select: { id: true },
+      });
+      if (abierto)
+        throw new DispensacionError(
+          `Ya existe un pendiente #${abierto.id} para esta receta. Retómalo desde Pendientes de entrega.`,
+        );
+    }
+
     const usado = await usadoEnMes(tx, paciente.id, hoy);
     for (const item of input.items) {
       const cubierto = inscripcion.programa.medicamentos.find(
@@ -306,6 +497,10 @@ function registrarDispensacion(
       if (!cubierto)
         throw new DispensacionError(
           `El medicamento #${item.medicamentoId} no pertenece al programa.`,
+        );
+      if (!cubierto.medicamento.activo)
+        throw new DispensacionError(
+          `El medicamento #${item.medicamentoId} está inactivo.`,
         );
       const restante =
         cubierto.cuotaMensual - (usado.get(item.medicamentoId) ?? 0);
@@ -331,10 +526,23 @@ function registrarDispensacion(
       vence: string;
     }[] = [];
     for (const item of input.items) {
-      let falta = item.cantidad;
-      for (const s of stock.filter(
-        (x) => x.lote.medicamentoId === item.medicamentoId,
-      )) {
+      const lotes = stock.filter(
+        (s) => s.lote.medicamentoId === item.medicamentoId,
+      );
+      const entregar = item.entregar ?? item.cantidad;
+      if (
+        entregar < item.cantidad &&
+        entregar !==
+          Math.min(
+            item.cantidad,
+            lotes.reduce((total, lote) => total + lote.disponible, 0),
+          )
+      )
+        throw new DispensacionError(
+          "Cambió el stock disponible. Actualiza la ficha y vuelve a confirmar las cantidades.",
+        );
+      let falta = entregar;
+      for (const s of lotes) {
         if (!falta) break;
         const toma = Math.min(falta, s.disponible);
         detalles.push({
@@ -394,6 +602,38 @@ function registrarDispensacion(
           "El stock cambió antes de confirmar. Actualiza la ficha e intenta nuevamente.",
         );
     }
+    const solicitudes = input.items.map(
+      ({ medicamentoId, cantidad, entregar, prescrita, indicacion }) => ({
+        medicamentoId,
+        solicitada: cantidad,
+        pendiente: cantidad - (entregar ?? cantidad),
+        prescrita: prescrita ?? null,
+        indicacion: indicacion || null,
+        saldoComprobante: cantidad - (entregar ?? cantidad),
+      }),
+    );
+    if (input.pendienteId) {
+      for (const solicitud of solicitudes) {
+        const { medicamentoId, solicitada: cantidad } = solicitud;
+        const [actualizada] =
+          await tx.dispensacionSolicitud.updateManyAndReturn({
+            where: {
+              dispensacionId: input.pendienteId,
+              medicamentoId,
+              pendiente: { gte: cantidad },
+            },
+            data: { pendiente: { decrement: cantidad } },
+            select: { prescrita: true, indicacion: true, pendiente: true },
+          });
+        if (!actualizada)
+          throw new DispensacionError(
+            "El saldo del pendiente cambió. Actualiza la ficha.",
+          );
+        solicitud.prescrita = actualizada.prescrita;
+        solicitud.indicacion = actualizada.indicacion;
+        solicitud.saldoComprobante = actualizada.pendiente;
+      }
+    }
     const dispensacion = await tx.dispensacion.create({
       select: { id: true },
       data: {
@@ -409,6 +649,8 @@ function registrarDispensacion(
         retiraParentesco: input.retira?.parentesco ?? null,
         observaciones: input.observaciones || null,
         usuarioId,
+        pendienteId: input.pendienteId,
+        solicitudes: { create: solicitudes },
         detalles: {
           create: detalles.map((d) => ({
             medicamentoId: d.medicamentoId,
@@ -419,21 +661,29 @@ function registrarDispensacion(
         },
       },
     });
-    await tx.movimientoStock.createMany({
-      data: detalles.map((d) => ({
-        tipo: "SALIDA" as const,
-        cantidad: d.cantidad,
-        loteId: d.loteId,
-        motivo: `Dispensación #${dispensacion.id} · ${inscripcion.programa.nombre}`,
-      })),
-    });
+    if (detalles.length)
+      await tx.movimientoStock.createMany({
+        data: detalles.map((d) => ({
+          tipo: "SALIDA" as const,
+          cantidad: d.cantidad,
+          loteId: d.loteId,
+          motivo: `Dispensación #${dispensacion.id} · ${inscripcion.programa.nombre}`,
+        })),
+      });
     await registrarEvento(tx, "asistencial", usuarioId, {
       accion: "DECIDIR",
       entidad: "DISPENSACION",
       entidadId: dispensacion.id,
-      motivo: "ENTREGA",
+      motivo: input.pendienteId
+        ? "ENTREGA_PENDIENTE"
+        : faltantes
+          ? detalles.length
+            ? "ENTREGA_PARCIAL"
+            : "SIN_STOCK"
+          : "ENTREGA",
+      datos: input.pendienteId ? { registroId: input.pendienteId } : undefined,
     });
-    return dispensacion;
+    return resumenEntrega(dispensacion.id, input);
   };
   return contingencia
     ? confirmar(contingencia.tx)

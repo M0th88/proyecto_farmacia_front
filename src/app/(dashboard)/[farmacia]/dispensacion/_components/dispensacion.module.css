@@ -36,6 +36,24 @@
   padding: 8px 12px;
 }
 
+.lineaReceta {
+  display: grid;
+  gap: 8px;
+  padding-block: 10px;
+  border-bottom: 1px solid #d9e2dc;
+}
+
+.lineaReceta p {
+  margin: 0;
+}
+
+.enlaceComprobante {
+  color: #235c43;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .buscar button,
 .cantidad button {
   display: inline-flex;

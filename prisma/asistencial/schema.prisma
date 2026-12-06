@@ -133,6 +133,7 @@ model Medicamento {
   detallesVenta DetalleVenta[]
   programas     ProgramaMedicamento[]
   dispensados   DispensacionDetalle[]
+  solicitudes   DispensacionSolicitud[]
 
   creadoEn      DateTime @default(now())
   actualizadoEn DateTime @updatedAt
@@ -472,13 +473,33 @@ model Dispensacion {
   observaciones    String?
   usuarioId        Int?
   creadaEn         DateTime @default(now())
+  pendienteId      Int?
 
   paciente Paciente              @relation(fields: [pacienteId], references: [id])
   programa ProgramaSalud         @relation(fields: [programaId], references: [id])
   detalles DispensacionDetalle[]
+  solicitudes DispensacionSolicitud[]
+  pendiente Dispensacion? @relation("EntregasPendientes", fields: [pendienteId], references: [id], onDelete: Restrict)
+  entregasPendientes Dispensacion[] @relation("EntregasPendientes")
 
   @@index([pacienteId, creadaEn])
   @@index([creadaEn])
+  @@index([pendienteId])
+}
+
+model DispensacionSolicitud {
+  dispensacionId Int
+  medicamentoId  Int
+  solicitada     Int
+  pendiente      Int
+  prescrita      Int?
+  indicacion     String?
+  saldoComprobante Int?
+
+  dispensacion Dispensacion @relation(fields: [dispensacionId], references: [id], onDelete: Cascade)
+  medicamento Medicamento @relation(fields: [medicamentoId], references: [id], onDelete: Restrict)
+
+  @@id([dispensacionId, medicamentoId])
 }
 
 model DispensacionDetalle {

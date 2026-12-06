@@ -12,7 +12,10 @@ export async function POST(request: Request) {
   if (!parsed.success) return datosInvalidos(parsed.error.issues);
   try {
     const d = await dispensar(parsed.data, auth.user.id);
-    return Response.json({ id: d.id }, { status: 201 });
+    return Response.json(d, {
+      status: 201,
+      headers: { "Cache-Control": "no-store" },
+    });
   } catch (e) {
     if (e instanceof DispensacionError)
       return Response.json({ error: e.message }, { status: 409 });

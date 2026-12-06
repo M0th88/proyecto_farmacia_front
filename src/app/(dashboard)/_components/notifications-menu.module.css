@@ -31,16 +31,20 @@
   padding: 2px 4px;
   border: 1px solid #fff8;
   border-radius: 99px;
-  background: #b81926;
+  background: #795019;
   color: #fff;
   font-size: 10px;
   font-weight: 700;
   line-height: 1.2;
 }
 
+.badge[data-urgent="true"] {
+  background: #b81926;
+}
+
 .content {
   z-index: 40;
-  width: min(350px, calc(100vw - 24px));
+  width: min(405px, calc(100vw - 24px));
   max-height: var(--radix-dropdown-menu-content-available-height);
   overflow-y: auto;
   padding: 4px;
@@ -64,31 +68,100 @@
   font-size: var(--text-sm);
 }
 
+.groupLabel {
+  padding: 10px 12px 4px;
+  color: #4c637e;
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+[data-priority="alta"] .groupLabel {
+  color: #a71925;
+}
+
 .item {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
-  align-items: center;
+  align-items: start;
   gap: 10px;
   padding: 10px 12px;
   border-radius: 4px;
+  color: inherit;
   font-size: var(--text-sm);
   text-decoration: none;
   cursor: pointer;
 }
 
-.item[data-highlighted] {
+.item[data-highlighted],
+.refresh[data-highlighted] {
   background: #eff0f4;
   outline: none;
 }
 
-.item[role="menuitem"]:not(a) {
-  display: block;
+.itemText {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.itemText span {
+  color: #4c637e;
+  line-height: 1.35;
+}
+
+.itemText .detail {
+  color: #303e4e;
+}
+
+.quantity {
+  min-width: 24px;
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: #eef1f5;
+  color: #303e4e;
+  font-weight: 700;
+  text-align: center;
 }
 
 .alertIcon {
-  color: #8b550e;
+  margin-top: 2px;
+  color: #795019;
 }
 
-.item[data-priority="alta"] .alertIcon {
+[data-priority="alta"] .alertIcon {
   color: #b81926;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 6px 8px 2px 12px;
+  border-top: 1px solid #e4e7eb;
+  font-size: var(--text-sm);
+}
+
+.updated {
+  color: #4c637e;
+}
+
+.refresh {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  color: #303e4e;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.refresh[data-disabled] {
+  opacity: 0.55;
+  cursor: default;
 }

@@ -39,7 +39,9 @@ export default async function PacientesPage({
         inscripciones: {
           include: { programa: { select: { id: true, nombre: true } } },
         },
-        _count: { select: { dispensaciones: true } },
+        _count: {
+          select: { dispensaciones: { where: { detalles: { some: {} } } } },
+        },
       },
     }),
     db.programaSalud.findMany({

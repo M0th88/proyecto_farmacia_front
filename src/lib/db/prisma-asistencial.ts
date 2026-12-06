@@ -10,7 +10,9 @@ const globalForPrisma = globalThis as unknown as {
 };
 const cachedClient = globalForPrisma.prismaAsistencialOperativa;
 export const prismaAsistencial =
-  cachedClient && typeof cachedClient.casoRam?.findMany === "function"
+  cachedClient &&
+  typeof cachedClient.casoRam?.findMany === "function" &&
+  cachedClient.dispensacionSolicitud?.fields.prescrita
     ? cachedClient
     : new PrismaClient({
         adapter: new PrismaPg({
