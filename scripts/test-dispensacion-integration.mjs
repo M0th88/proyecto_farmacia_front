@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomInt, randomUUID } from "node:crypto";
 import bcrypt from "bcrypt";
 import dotenv from "dotenv";
+import ExcelJS from "exceljs";
 import pg from "pg";
 
 dotenv.config({ quiet: true });
@@ -19,7 +20,7 @@ const tag = `APS-TEST-${randomUUID()}`;
 const password = randomUUID();
 const loteIds = [];
 const medicamentoIds = [];
-let pacienteId, programaId, ubicacionId, rolId;
+let pacienteId, programaId, ubicacionId, rolId, remesaId;
 const hoy = new Intl.DateTimeFormat("en-CA", {
   timeZone: "America/Santiago",
 }).format(new Date());
@@ -98,11 +99,20 @@ async function entregar(cookie, input) {
   return { status: response.status, body: await response.json() };
 }
 
+async function inventarioAsistencial(cookie, path, method = "GET", payload) {
+  const response = await fetchLocal(`/api/asistencial/${path}`, {
+    method,
+    headers: { cookie, "Content-Type": "application/json" },
+    body: payload ? JSON.stringify(payload) : undefined,
+  });
+  return { status: response.status, body: await response.json() };
+}
+
 await db.connect();
 try {
   rolId = await id(
     'INSERT INTO "Rol" (nombre, permisos) VALUES ($1, $2) RETURNING id',
-    [tag, ["pos"]],
+    [tag, ["pos", "inventario", "inventario_liberar"]],
   );
   const primero = await operador(1);
   const segundo = await operador(2);
@@ -125,11 +135,120 @@ try {
   );
   const activo = await medicamento(true);
   const inactivo = await medicamento(false);
-  await lote(activo, dia(-1), 20);
+  const vencido = await lote(activo, dia(-1), 20);
   await lote(activo, hoy, 20, 20);
-  const venceHoy = await lote(activo, hoy, 2, 1);
+  const recibido = await inventarioAsistencial(primero, "remesas", "POST", {
+    guia: tag.slice(-36),
+    proveedor: "CENABAST",
+    items: [
+      {
+        medicamentoId: activo,
+        ubicacionId,
+        numeroLote: tag,
+        fechaVencimiento: hoy,
+        cantidad: 2,
+      },
+    ],
+  });
+  assert.equal(recibido.status, 201, JSON.stringify(recibido.body));
+  remesaId = recibido.body.id;
+  const venceHoy = await id(
+    'SELECT "loteId" AS id FROM "RemesaDetalle" WHERE "remesaId" = $1',
+    [remesaId],
+  );
+  loteIds.push(venceHoy);
   const venceDespues = await lote(activo, dia(1), 3);
   await lote(inactivo, dia(1), 20);
+  const stockHoy = await id('SELECT id FROM "Stock" WHERE "loteId" = $1', [
+    venceHoy,
+  ]);
+  const stockVencido = await id('SELECT id FROM "Stock" WHERE "loteId" = $1', [
+    vencido,
+  ]);
+  const buscar = encodeURIComponent(tag);
+  const [stocks, cercanos, vencidos] = await Promise.all([
+    inventarioAsistencial(primero, `stock-y-lotes?search=${buscar}`),
+    inventarioAsistencial(
+      primero,
+      `cuarentena?vista=SEGREGAR&alerta=amarillo&buscar=${buscar}`,
+    ),
+    inventarioAsistencial(
+      primero,
+      `cuarentena?vista=SEGREGAR&alerta=rojo&buscar=${buscar}`,
+    ),
+  ]);
+  assert.equal(stocks.status, 200);
+  const filaStock = stocks.body.data.find((row) => row.loteId === venceHoy);
+  assert.equal(filaStock.fechaVencimiento, hoy);
+  assert.equal(filaStock.diasParaVencer, 0);
+  assert.equal(filaStock.estado, "Vence hoy");
+  assert.equal(cercanos.status, 200);
+  assert.equal(
+    cercanos.body.data.find((row) => row.id === stockHoy).vencimiento,
+    hoy,
+  );
+  assert.equal(vencidos.status, 200);
+  assert.equal(
+    vencidos.body.data.find((row) => row.id === stockVencido).vencimiento,
+    dia(-1),
+  );
+  assert.ok(!vencidos.body.data.some((row) => row.id === stockHoy));
+  async function registrarCuarentena(stockId) {
+    const registrar = await inventarioAsistencial(
+      primero,
+      "cuarentena",
+      "POST",
+      {
+        accion: "REGISTRAR",
+        stockId,
+        tipo: "TRANSITORIA",
+        cantidad: 1,
+        motivo: tag,
+      },
+    );
+    assert.equal(registrar.status, 200, JSON.stringify(registrar.body));
+    return id(
+      'SELECT id FROM "CasoCuarentena" WHERE "stockId" = $1 AND "resueltoEn" IS NULL',
+      [stockId],
+    );
+  }
+  const liberar = (casoId) =>
+    inventarioAsistencial(primero, "cuarentena", "POST", {
+      accion: "RESOLVER",
+      casoId,
+      resolucion: "LIBERADO",
+      motivo: tag,
+    });
+  assert.equal(
+    (await liberar(await registrarCuarentena(stockHoy))).status,
+    200,
+  );
+  await registrarCuarentena(stockHoy);
+  const casoVencido = await registrarCuarentena(stockVencido);
+  assert.equal((await liberar(casoVencido)).status, 409);
+  // La entrega de prueba no modifica el lote vencido. Retira el bloqueo de la prueba.
+  await query('DELETE FROM "CasoCuarentena" WHERE id = $1', [casoVencido]);
+  await query('UPDATE "Stock" SET "cantidadBloqueada" = 0 WHERE id = $1', [
+    stockVencido,
+  ]);
+  const reporte = await fetchLocal(
+    "/api/asistencial/reportes/inventario?formato=xlsx",
+    {
+      headers: { cookie: primero },
+    },
+  );
+  assert.equal(reporte.status, 200);
+  const libro = new ExcelJS.Workbook();
+  await libro.xlsx.load(Buffer.from(await reporte.arrayBuffer()));
+  const filas = libro.worksheets[0].getSheetValues();
+  const fila = filas.find(
+    (valores) =>
+      Array.isArray(valores) && valores.includes(tag) && valores[3] === tag,
+  );
+  assert.ok(fila, "El reporte incluye el lote de la remesa");
+  assert.equal(fila[4], hoy);
+  assert.equal(fila[7], "Por vencer (30 días)");
+
   const ficha = await fetchLocal(
     `/api/asistencial/pacientes?rut=${encodeURIComponent(pacienteRut)}`,
     { headers: { cookie: primero } },
@@ -137,18 +256,35 @@ try {
   assert.equal(ficha.status, 200);
   const inventario = (await ficha.json()).programas[0].medicamentos;
   assert.equal(inventario.find((m) => m.id === activo).stock, 4);
+  assert.deepEqual(inventario.find((m) => m.id === activo).lotes[0], {
+    id: venceHoy,
+    numero: tag,
+    vence: hoy,
+  });
   assert.equal(inventario.find((m) => m.id === inactivo).stock, 0);
 
+  async function registrarReceta(medicamentoId, prescrita, sufijo) {
+    const receta = await inventarioAsistencial(primero, "recetas", "POST", {
+      folio: `${tag.slice(-30)}-${sufijo}`,
+      pacienteRut,
+      programaId,
+      medicoRut: "12.345.678-5",
+      medicoNombre: "Médico de prueba",
+      tipo: "CONTINUIDAD",
+      emitidaEn: hoy,
+      vigenteHasta: dia(30),
+      lineas: [
+        { medicamentoId, prescrita, indicacion: "Indicación de prueba" },
+      ],
+    });
+    assert.equal(receta.status, 201, JSON.stringify(receta.body));
+    return receta.body.id;
+  }
   const input = {
     claveOperacion: randomUUID(),
     pacienteRut,
-    programaId,
-    receta: {
-      medicoRut: "12.345.678-5",
-      medicoNombre: "Médico de prueba",
-      fecha: hoy,
-    },
-    items: [{ medicamentoId: activo, cantidad: 2 }],
+    recetaId: await registrarReceta(activo, 4, "FEFO"),
+    items: [{ medicamentoId: activo, solicitada: 2, cantidad: 2 }],
   };
   const respuesta = await entregar(primero, input);
   assert.equal(respuesta.status, 201, JSON.stringify(respuesta.body));
@@ -171,7 +307,7 @@ try {
     (
       await entregar(primero, {
         ...input,
-        items: [{ medicamentoId: activo, cantidad: 1 }],
+        items: [{ medicamentoId: activo, solicitada: 1, cantidad: 1 }],
       })
     ).status,
     409,
@@ -181,7 +317,7 @@ try {
       await entregar(primero, {
         ...input,
         claveOperacion: randomUUID(),
-        items: [{ medicamentoId: inactivo, cantidad: 1 }],
+        items: [{ medicamentoId: inactivo, solicitada: 1, cantidad: 1 }],
       })
     ).status,
     409,
@@ -190,7 +326,7 @@ try {
   const unaUnidad = {
     ...input,
     claveOperacion: randomUUID(),
-    items: [{ medicamentoId: activo, cantidad: 1 }],
+    items: [{ medicamentoId: activo, solicitada: 1, cantidad: 1 }],
   };
   const mismoEnvio = await Promise.all([
     entregar(primero, unaUnidad),
@@ -248,13 +384,158 @@ try {
     ).rows[0].n,
     4,
   );
+  const sinStock = await medicamento(true);
+  await query(
+    'UPDATE "ProgramaMedicamento" SET "cuotaMensual" = 50 WHERE "programaId" = $1 AND "medicamentoId" = $2',
+    [programaId, sinStock],
+  );
+  const recetaPendiente = await registrarReceta(sinStock, 30, "SALDO");
+  const solicitud = {
+    pacienteRut,
+    recetaId: recetaPendiente,
+    claveOperacion: randomUUID(),
+    items: [
+      {
+        medicamentoId: sinStock,
+        solicitada: 30,
+        cantidad: 0,
+        motivo: "FALTA_STOCK",
+        proximoPaso: "Esperar reposición",
+      },
+    ],
+  };
+  const faltaTotal = await entregar(primero, solicitud);
+  assert.equal(faltaTotal.status, 201, JSON.stringify(faltaTotal.body));
+  assert.deepEqual(await entregar(primero, solicitud), faltaTotal);
+  assert.equal(
+    (
+      await query(
+        'SELECT 1 FROM "DispensacionDetalle" WHERE "dispensacionId" = $1',
+        [faltaTotal.body.id],
+      )
+    ).rowCount,
+    0,
+  );
+  assert.equal(
+    (
+      await query(
+        'SELECT "pendiente" FROM "DispensacionSolicitud" WHERE "dispensacionId" = $1',
+        [faltaTotal.body.id],
+      )
+    ).rows[0].pendiente,
+    30,
+  );
+  const abiertos = await inventarioAsistencial(
+    primero,
+    "recetas?estado=pendientes",
+  );
+  assert.equal(
+    abiertos.body.filas.find((l) => l.recetaId === recetaPendiente).pendiente,
+    30,
+  );
+
+  await lote(sinStock, dia(1), 20);
+  const parcial = await entregar(segundo, {
+    ...solicitud,
+    claveOperacion: randomUUID(),
+    items: [{ ...solicitud.items[0], cantidad: 20 }],
+  });
+  assert.equal(parcial.status, 201, JSON.stringify(parcial.body));
+  const receta = await inventarioAsistencial(
+    primero,
+    `recetas?rut=${encodeURIComponent(pacienteRut)}&id=${recetaPendiente}`,
+  );
+  const linea = receta.body[0].lineas[0];
+  assert.deepEqual(
+    [linea.prescrita, linea.entregada, linea.saldo, linea.pendiente],
+    [30, 20, 10, 10],
+  );
+
+  await lote(sinStock, dia(1), 15);
+  const completar = (cantidad) => ({
+    ...solicitud,
+    claveOperacion: randomUUID(),
+    items: [{ medicamentoId: sinStock, solicitada: cantidad, cantidad }],
+  });
+  const excedida = await entregar(primero, completar(11));
+  assert.equal(excedida.status, 409);
+  assert.match(excedida.body.error, /saldo de la receta/);
+  await query(
+    'UPDATE "ProgramaMedicamento" SET "cuotaMensual" = 20 WHERE "programaId" = $1 AND "medicamentoId" = $2',
+    [programaId, sinStock],
+  );
+  const sobreCuota = await entregar(primero, completar(10));
+  assert.equal(sobreCuota.status, 409);
+  assert.match(sobreCuota.body.error, /cuota mensual/);
+  await query(
+    'UPDATE "ProgramaMedicamento" SET "cuotaMensual" = 50 WHERE "programaId" = $1 AND "medicamentoId" = $2',
+    [programaId, sinStock],
+  );
+  const resoluciones = await Promise.all([
+    entregar(primero, completar(10)),
+    entregar(segundo, completar(10)),
+  ]);
+  assert.deepEqual(resoluciones.map(({ status }) => status).sort(), [201, 409]);
+  const resueltos = await inventarioAsistencial(
+    primero,
+    "recetas?estado=resueltos",
+  );
+  const resuelto = resueltos.body.filas.find(
+    (l) => l.recetaId === recetaPendiente,
+  );
+  assert.equal(resuelto.pendiente, 0);
+  assert.ok(resuelto.resueltoEn);
+  assert.match(resuelto.resueltoPor, /^APS-TEST-/);
+
+  const antigua = await id(
+    'INSERT INTO "Dispensacion" ("claveOperacion", "pacienteId", "programaId", "folioReceta", "medicoRut", "medicoNombre", "fechaReceta") VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
+    [
+      randomUUID(),
+      pacienteId,
+      programaId,
+      "FOLIO-HISTORICO",
+      "12.345.678-5",
+      "Prescriptor histórico",
+      dia(-1),
+    ],
+  );
+  await query(
+    'INSERT INTO "DispensacionSolicitud" ("dispensacionId", "medicamentoId", solicitada, pendiente) VALUES ($1,$2,2,2)',
+    [antigua, sinStock],
+  );
+  const historico = await inventarioAsistencial(
+    primero,
+    `pacientes?rut=${encodeURIComponent(pacienteRut)}`,
+  );
+  const h = historico.body.historial.find((h) => h.id === antigua);
+  assert.equal(h.receta.id, null);
+  assert.equal(h.receta.folio, "FOLIO-HISTORICO");
+  assert.equal(h.solicitudes[0].prescrita, null);
+  assert.equal(h.solicitudes[0].pendiente, 2);
+  const paginaDispensacion = await fetchLocal(
+    `/asistencial/dispensacion?rut=${encodeURIComponent(pacienteRut)}`,
+    { headers: { cookie: primero } },
+  );
+  assert.equal(paginaDispensacion.status, 200);
+  const html = await paginaDispensacion.text();
+  assert.match(html, /Bandeja de pendientes/);
+  assert.match(html, /FOLIO-HISTORICO/);
   console.log(
-    "Dispensación: FEFO, stock apto, reintentos y última unidad concurrente verificados.",
+    "Dispensación: FEFO, receta 30→20→10, falta total, cuota, reposición, concurrencia e historial verificados.",
   );
 } finally {
   try {
+    if (remesaId) {
+      await query('DELETE FROM "RemesaDetalle" WHERE "remesaId" = $1', [
+        remesaId,
+      ]);
+      await query('DELETE FROM "Remesa" WHERE id = $1', [remesaId]);
+    }
     if (pacienteId) {
       await query('DELETE FROM "Dispensacion" WHERE "pacienteId" = $1', [
+        pacienteId,
+      ]);
+      await query('DELETE FROM "RecetaAsistencial" WHERE "pacienteId" = $1', [
         pacienteId,
       ]);
       await query('DELETE FROM "Paciente" WHERE id = $1', [pacienteId]);
@@ -263,6 +544,10 @@ try {
       await query('DELETE FROM "ProgramaSalud" WHERE id = $1', [programaId]);
     await query(
       'DELETE FROM "MovimientoStock" WHERE "loteId" = ANY($1::int[])',
+      [loteIds],
+    );
+    await query(
+      'DELETE FROM "CasoCuarentena" WHERE "stockId" IN (SELECT id FROM "Stock" WHERE "loteId" = ANY($1::int[]))',
       [loteIds],
     );
     await query('DELETE FROM "Stock" WHERE "loteId" = ANY($1::int[])', [

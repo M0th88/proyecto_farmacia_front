@@ -320,18 +320,28 @@ Las ventas asistenciales anteriores siguen disponibles en **Historial y Reportes
 
 | Ruta | Qué hace | Permiso |
 | --- | --- | --- |
-| `/asistencial/dispensacion` | Busca al paciente por RUT, elige el programa, muestra cuota del mes, entregado y stock; registra receta (médico, fecha, folio) y quién retira (titular o tercero con RUT y parentesco) | `pos` |
+| `/asistencial/dispensacion` | Busca al paciente, selecciona el programa, registra y consulta recetas, confirma entregas y retoma solicitudes desde la Bandeja de pendientes | `pos` |
 | `/asistencial/pacientes` | Alta de pacientes, inscripción y activación de programas; acceso directo a dispensar (`?rut=`) | `pos` |
 | `/asistencial/programas` | Programas GES/crónicos con sus medicamentos y cuota mensual por paciente | sesión |
 | `/asistencial/remesas` | Recepción de remesas CENABAST por guía de despacho: lote, vencimiento, cantidad y ubicación | `inventario` |
 
-Reglas (`src/lib/asistencial/dispensacion.ts`, `src/lib/validation/dispensacion.ts`): inscripción vigente y programa activo; el medicamento debe pertenecer al programa; lo entregado en el mes calendario de Chile más lo pedido no puede superar la cuota; receta con RUT de médico válido, no futura y de hasta 180 días (parámetro del simulador).
+En **Dispensación → Registrar receta**, transcribe el identificador, prescriptor, tipo de tratamiento, día de emisión, última fecha autorizada, cantidades e indicaciones por medicamento. Una receta aguda o de continuidad está vigente desde su emisión hasta el final del día autorizado en Chile. En continuidad, el cambio de mes actualiza lo disponible de la cuota del programa. El saldo de la receta sigue acumulando lo entregado hasta agotarse. La regla anterior de 180 días se usa únicamente al conciliar planillas con el formato histórico que carece de fecha final.
+
+**Solicitado hoy** es lo que se pide para esa atención. **Entregar hoy** es lo que sale del inventario. Si son cantidades distintas, indica el motivo y el próximo paso. Al ingresar cero unidades entregadas se guarda una solicitud sin movimiento de stock. En **Bandeja de pendientes → Retomar** se abre la misma receta con la cantidad pendiente. Al completarla, **Resueltos** muestra quién registró la resolución y cuándo.
+
+Para ensayar, registra una receta de 30 unidades con cuota suficiente. Solicita 30 con stock cero y deja el próximo paso documentado. Tras recibir 20 unidades, retoma la solicitud y entrega 20. El saldo y el pendiente quedan en 10. Si quedan 10 en la receta, intentar registrar 11 se rechaza aunque haya stock. Recibe el saldo y completa las 10 desde la misma receta.
+
+La migración `202612080002_recetas_y_pendientes` conserva las entregas previas y sus comprobantes registrados. Los datos que faltaban en esos comprobantes quedan vacíos. En un entorno que ya usó el formato histórico de pendientes, puedes consultar esos registros desde el historial del paciente.
+
+Las líneas de receta y el seguimiento de entregas parciales toman como referencia estos flujos. [Casos de uso de receta electrónica de MINSAL](https://interoperabilidad.minsal.cl/fhir/ig/snre/0.9.6/casos.html) · [Manual de Farmacia RAYEN](https://www.saludtarapaca.gob.cl/wp-content/uploads/2025/03/Software-RAYEN-Manual-Farmacia.pdf#page=8)
 
 La ficha y la confirmación usan el mismo saldo apto: medicamentos activos, lotes vigentes y unidades fuera de cuarentena. El lote es apto hasta que termina su fecha de vencimiento en Chile. FEFO ordena por el día de vencimiento y desempata por ID de stock. La confirmación revalida el lote y el saldo antes del descuento dentro de una transacción serializable. Reintentar con la misma `claveOperacion`, el mismo operador y los mismos datos devuelve el número original. Una clave que corresponde a otra entrega devuelve `409`.
 
-Una remesa rechaza guías repetidas, lotes cuyo vencimiento es hoy o anterior y lotes existentes con otro vencimiento.
+Una remesa rechaza guías repetidas, lotes con fecha de vencimiento anterior al día de recepción y lotes existentes con otro vencimiento. Remesas, Stocks y Lotes, Dispensación, Cuarentena, alertas y reportes usan el mismo día de rótulo. El lote vence al comenzar el día siguiente en `America/Santiago`.
 
-APIs: `GET|POST /api/asistencial/pacientes`, `POST /api/asistencial/pacientes/inscripciones`, `POST /api/asistencial/dispensaciones`, `POST /api/asistencial/remesas`. Cada paciente registra su **previsión** (Fonasa, Isapre, Capredena, Dipreca o particular) y, si es Fonasa, su **tramo A–D**; la ficha de dispensación lo muestra y avisa si el paciente no es Fonasa o no tiene previsión registrada (no bloquea la entrega). Requiere las migraciones `202611270001_dispensacion_asistencial` y `202611270002_prevision_paciente` (solo agregan tablas y columnas opcionales).
+La migración `202612080001_vencimiento_por_dia` convierte los vencimientos asistenciales en fechas de calendario. Conserva el día UTC de Remesas y el día chileno de las entradas y ajustes históricos de Stocks y Lotes. En un despliegue, aplica `npm run prisma:deploy:asistencial` antes de habilitar la nueva versión.
+
+APIs: `GET|POST /api/asistencial/pacientes`, `POST /api/asistencial/pacientes/inscripciones`, `GET|POST /api/asistencial/recetas`, `POST /api/asistencial/dispensaciones`, `POST /api/asistencial/remesas`. La ficha de dispensación muestra la previsión del paciente y el tramo Fonasa cuando corresponde.
 
 ```sh
 npm run demo:asistencial              # simula

@@ -4,9 +4,12 @@ import type { PharmacyDb } from "@/lib/db/pharmacy-db";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { stockDisponibleFefo } from "@/lib/fefo";
 import {
+  diasParaVencerEnAsistencial,
+  fechaVencimientoAsistencial,
   stockDate,
   stockDaysRemaining,
   stockExpiry,
+  vencioEnAsistencial,
 } from "@/lib/private/stock-dates";
 import type { DashboardData } from "@/lib/types/panel";
 
@@ -95,8 +98,13 @@ export async function dashboardSnapshot(
         (sum, stock) => sum + stock.cantidad,
         0,
       );
-      const days = stockDaysRemaining(lot.fechaVencimiento, now);
-      if (lot.fechaVencimiento <= now) inventory.vencido += quantity;
+      const days = db
+        ? diasParaVencerEnAsistencial(lot.fechaVencimiento, today)
+        : stockDaysRemaining(lot.fechaVencimiento, now);
+      const vencido = db
+        ? vencioEnAsistencial(lot.fechaVencimiento, today)
+        : lot.fechaVencimiento <= now;
+      if (vencido) inventory.vencido += quantity;
       else {
         available += lot.stocks
           .filter((stock) => db || stockDisponibleFefo(stock, lot, now))
@@ -113,7 +121,10 @@ export async function dashboardSnapshot(
           id: lot.id,
           nombre: product.nombre,
           lote: lot.numeroLote,
-          dias: lot.fechaVencimiento <= now ? Math.min(-1, days) : days,
+          dias: vencido ? Math.min(-1, days) : days,
+          ...(db && {
+            fechaRotulo: fechaVencimientoAsistencial(lot.fechaVencimiento),
+          }),
           cantidad: quantity,
         });
     }

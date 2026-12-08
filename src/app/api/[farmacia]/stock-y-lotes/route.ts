@@ -9,7 +9,10 @@ import {
   stockListSchema,
   stockSnapshot,
 } from "@/lib/private/stock";
-import { stockDate } from "@/lib/private/stock-dates";
+import {
+  fechaVencimientoAsistencial,
+  stockDate,
+} from "@/lib/private/stock-dates";
 import { stockEditSchema, stockEntrySchema } from "@/lib/types/stock-y-lotes";
 import * as privada from "./_privada";
 
@@ -59,7 +62,7 @@ export const GET = pharmacyRoute(async (request, pharmacy, db) => {
             fechaFabricacion: l.fechaFabricacion
               ? stockDate(l.fechaFabricacion)
               : "",
-            fechaVencimiento: stockDate(l.fechaVencimiento),
+            fechaVencimiento: fechaVencimientoAsistencial(l.fechaVencimiento),
           })),
         })),
         ubicaciones,

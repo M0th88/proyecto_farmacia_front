@@ -35,6 +35,7 @@ export default async function ProveedoresPage({ params }: PharmacyParams) {
         razonSocial: p.razonSocial,
         nombreFantasia: p.nombreFantasia ?? "",
         contacto: p.contacto ?? "",
+        celular: p.celular ?? "",
         telefono: p.telefono ?? "",
         email: p.email ?? "",
         direccion: p.direccion ?? "",

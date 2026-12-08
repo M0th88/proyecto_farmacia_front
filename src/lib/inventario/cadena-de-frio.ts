@@ -7,8 +7,9 @@ import type { PharmacyDb } from "@/lib/db/pharmacy-db";
 import { requireBranch } from "@/lib/private/branch-access";
 import { registrarMovimientoStock } from "@/lib/private/controlados";
 import {
-  fechaVencimientoAsistencial,
+  diaDb,
   stockDate,
+  vencioEnAsistencial,
 } from "@/lib/private/stock-dates";
 import {
   type ComandoFrio,
@@ -441,7 +442,7 @@ async function resolver(
     if (
       !baja &&
       (farmacia === "asistencial"
-        ? fechaVencimientoAsistencial(vence) < stockDate(ahora)
+        ? vencioEnAsistencial(vence, stockDate(ahora))
         : vence <= ahora)
     )
       throw new CadenaFrioError(
@@ -452,6 +453,10 @@ async function resolver(
         id: caso.stockId,
         cantidadBloqueada: { gte: caso.cantidad },
         cantidad: { gte: caso.cantidad },
+        ...(!baja &&
+          farmacia === "asistencial" && {
+            lote: { fechaVencimiento: { gte: diaDb(stockDate(new Date())) } },
+          }),
       },
       data: {
         cantidadBloqueada: { decrement: caso.cantidad },

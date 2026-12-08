@@ -1,9 +1,12 @@
 import { fichaPaciente } from "@/lib/asistencial/dispensacion";
+import { recetasPaciente } from "@/lib/asistencial/recetas";
+import { registrarEvento } from "@/lib/auditoria/eventos";
 import {
   type PharmacyParams,
   resolvePharmacy,
 } from "@/lib/auth/pharmacy-scope";
 import { requirePharmacyUser } from "@/lib/auth/session";
+import { prismaAsistencial } from "@/lib/db/prisma-asistencial";
 import { canOperate } from "@/lib/fefo";
 import { rutSchema } from "@/lib/validation/dispensacion";
 import { SinPermiso, SoloAsistencial } from "../_components/solo-asistencial";
@@ -23,6 +26,18 @@ export default async function DispensacionPage({
     return <SinPermiso texto="Tu rol no puede registrar dispensaciones." />;
   const { rut } = await searchParams;
   const valido = rutSchema("RUT").safeParse(rut ?? "");
-  const ficha = valido.success ? await fichaPaciente(valido.data) : null;
-  return <Dispensacion fichaInicial={ficha} />;
+  const [ficha, recetas] = valido.success
+    ? await Promise.all([
+        fichaPaciente(valido.data),
+        recetasPaciente(valido.data),
+      ])
+    : [null, []];
+  if (ficha)
+    await registrarEvento(prismaAsistencial, "asistencial", user.id, {
+      accion: "CONSULTAR",
+      entidad: "PACIENTE",
+      entidadId: ficha.id,
+      motivo: "FICHA",
+    });
+  return <Dispensacion fichaInicial={ficha} recetasIniciales={recetas} />;
 }

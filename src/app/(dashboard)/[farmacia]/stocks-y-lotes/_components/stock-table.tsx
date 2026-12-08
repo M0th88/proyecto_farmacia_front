@@ -10,7 +10,8 @@ import { DataTable } from "@/components/data-table";
 import { usePharmacy } from "@/components/pharmacy-provider";
 import { RecordActions } from "@/components/record-actions";
 import buttons from "@/components/ui/ui.module.css";
-import { stockDate } from "@/lib/private/stock-dates";
+import { DIAS_PROXIMO_VENCIMIENTO } from "@/lib/etiqueta-vencimiento";
+import { fechaFilaStock } from "@/lib/private/stock-dates";
 import type {
   StockMetrics as Metrics,
   StockRow,
@@ -26,19 +27,29 @@ const StockRecordDialog = dynamic(
 );
 
 const formatDate = (value: string | null) =>
-  value ? stockDate(new Date(value)).split("-").reverse().join("/") : "—";
+  value ? fechaFilaStock(value).split("-").reverse().join("/") : "—";
+
+function EstadoStock({ row }: { row: StockRow }) {
+  const asistencial = usePharmacy() === "asistencial";
+  const dias = row.diasParaVencer;
+  const vencido =
+    row.estado === "Vencido" || (!asistencial && dias !== null && dias <= 1);
+  const advertencia =
+    dias !== null && dias <= (asistencial ? DIAS_PROXIMO_VENCIMIENTO : 7);
+  const clase = vencido
+    ? statusStyles.expired
+    : advertencia
+      ? statusStyles.warning
+      : "";
+  return <span className={`${styles.badge} ${clase}`}>{row.estado}</span>;
+}
+
 const columns: ColumnDef<StockRow>[] = [
   {
     accessorKey: "estado",
     header: "Estado",
     size: 170,
-    cell: ({ row }) => (
-      <span
-        className={`${styles.badge} ${row.original.estado === "Vencido" || (row.original.diasParaVencer !== null && row.original.diasParaVencer <= 1) ? statusStyles.expired : row.original.diasParaVencer !== null && row.original.diasParaVencer <= 7 ? statusStyles.warning : ""}`}
-      >
-        {row.original.estado}
-      </span>
-    ),
+    cell: ({ row }) => <EstadoStock row={row.original} />,
   },
   { accessorKey: "nombre", header: "Producto", size: 300 },
   {

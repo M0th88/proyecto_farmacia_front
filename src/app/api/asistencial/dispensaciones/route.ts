@@ -1,17 +1,34 @@
 import { Prisma } from "@/generated/asistencial/client";
-import { DispensacionError, dispensar } from "@/lib/asistencial/dispensacion";
-import { dispensacionSchema } from "@/lib/validation/dispensacion";
+import {
+  DispensacionError,
+  recuperarEntregaHistorica,
+} from "@/lib/asistencial/dispensacion";
+import { registrarSolicitud } from "@/lib/asistencial/recetas";
+import {
+  dispensacionSchema,
+  solicitudDispensacionSchema,
+} from "@/lib/validation/dispensacion";
 import { datosInvalidos, usuarioAsistencial } from "../_auth";
 
 export async function POST(request: Request) {
   const auth = await usuarioAsistencial("pos");
   if (auth.error) return auth.error;
-  const parsed = dispensacionSchema.safeParse(
-    await request.json().catch(() => null),
-  );
-  if (!parsed.success) return datosInvalidos(parsed.error.issues);
+  const body = await request.json().catch(() => null);
   try {
-    const d = await dispensar(parsed.data, auth.user.id);
+    if (body && typeof body === "object" && !("recetaId" in body)) {
+      const legacy = dispensacionSchema.safeParse(body);
+      const previa = legacy.success
+        ? await recuperarEntregaHistorica(legacy.data, auth.user.id)
+        : null;
+      if (previa) return Response.json(previa, { status: 201 });
+      return Response.json(
+        { error: "Registra o selecciona una receta antes de dispensar." },
+        { status: 409 },
+      );
+    }
+    const parsed = solicitudDispensacionSchema.safeParse(body);
+    if (!parsed.success) return datosInvalidos(parsed.error.issues);
+    const d = await registrarSolicitud(parsed.data, auth.user.id);
     return Response.json({ id: d.id }, { status: 201 });
   } catch (e) {
     if (e instanceof DispensacionError)

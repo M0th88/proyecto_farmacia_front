@@ -4,6 +4,11 @@ import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { recetasEnSucursal } from "@/lib/private/recetas";
 import { etiquetasLibro, tipoDelta } from "@/lib/types/controlados";
 import { calcularTotales } from "@/lib/validation/punto-de-venta";
+import {
+  diasParaVencerEnAsistencial,
+  fechaVencimientoAsistencial,
+  vencioEnAsistencial,
+} from "./stock-dates";
 
 export const TIPOS_REPORTE = {
   ventas: {
@@ -277,6 +282,7 @@ async function reporteProductos(
 
 async function reporteInventario(
   db: PharmacyDb,
+  farmacia: string,
   sucursalId?: number,
 ): Promise<Omit<Reporte, "titulo" | "subtitulo">> {
   const scope = sucursalId === undefined ? {} : { ubicacion: { sucursalId } };
@@ -300,17 +306,21 @@ async function reporteInventario(
       },
     },
   });
-  const hoy = inicioDiaChile(diaChile(new Date())).getTime();
+  const hoy = diaChile(new Date());
+  const inicio = inicioDiaChile(hoy).getTime();
   const filas = stocks
     .map((s) => {
-      const dias = Math.floor(
-        (s.lote.fechaVencimiento.getTime() - hoy) / 86_400_000,
-      );
+      const dias =
+        farmacia === "asistencial"
+          ? diasParaVencerEnAsistencial(s.lote.fechaVencimiento, hoy)
+          : Math.floor(
+              (s.lote.fechaVencimiento.getTime() - inicio) / 86_400_000,
+            );
       return {
         producto: s.lote.medicamento.nombre,
         categoria: s.lote.medicamento.categoria?.nombre ?? "Sin clasificar",
         lote: s.lote.numeroLote,
-        vencimiento: s.lote.fechaVencimiento.toISOString().slice(0, 10),
+        vencimiento: fechaVencimientoAsistencial(s.lote.fechaVencimiento),
         ubicacion: `${s.ubicacion.nombre} (${s.ubicacion.tipo === "BODEGA" ? "Bodega" : "Vitrina"})`,
         cantidad: s.cantidad,
         estado:
@@ -351,6 +361,7 @@ async function reporteInventario(
 
 async function reporteCategorias(
   db: PharmacyDb,
+  farmacia: string,
   sucursalId?: number,
 ): Promise<Omit<Reporte, "titulo" | "subtitulo">> {
   const query = {
@@ -384,7 +395,8 @@ async function reporteCategorias(
             },
           },
         });
-  const ahora = Date.now();
+  const ahora = new Date();
+  const hoy = diaChile(ahora);
   const grupos = new Map<
     string,
     {
@@ -405,7 +417,11 @@ async function reporteCategorias(
     let vigentes = 0;
     for (const l of m.lotes) {
       const u = l.stocks.reduce((n, s) => n + s.cantidad, 0);
-      if (l.fechaVencimiento.getTime() < ahora) g.vencidas += u;
+      const vencido =
+        farmacia === "asistencial"
+          ? vencioEnAsistencial(l.fechaVencimiento, hoy)
+          : l.fechaVencimiento < ahora;
+      if (vencido) g.vencidas += u;
       else vigentes += u;
     }
     g.productos += 1;
@@ -577,12 +593,12 @@ export async function generarReporte(
       : tipo === "productos"
         ? await reporteProductos(db, rango.gte, rango.lt, sucursalId)
         : tipo === "inventario"
-          ? await reporteInventario(db, sucursalId)
+          ? await reporteInventario(db, farmacia, sucursalId)
           : tipo === "recetas"
             ? await reporteRecetas(rango.gte, rango.lt, sucursalId)
             : tipo === "libro"
               ? await reporteLibro(rango.gte, rango.lt, sucursalId)
-              : await reporteCategorias(db, sucursalId);
+              : await reporteCategorias(db, farmacia, sucursalId);
   const nombreFarmacia =
     farmacia === "asistencial" ? "Farmacia Asistencial" : "Farmacia Privada";
   const periodo = usaFechas

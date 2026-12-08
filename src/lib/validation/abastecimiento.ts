@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { lecturaFrioSchema } from "@/lib/types/cadena-de-frio";
-import { rutError } from "@/lib/validation/user-fields";
+import { normalizePhone, rutError } from "@/lib/validation/user-fields";
 
 /** Reglas compartidas (cliente y servidor) de abastecimiento y caja. */
 
@@ -34,6 +34,27 @@ const pesos = z
 
 // Marcas y proveedores
 
+const numeroChileno = (formato: RegExp, mensaje: string) =>
+  opcional(30).transform((value, ctx) => {
+    if (!value) return "";
+
+    const numero = normalizePhone(value).replace(/^(?:\+56|56(?=\d{9}$))/, "");
+    if (!formato.test(numero)) {
+      ctx.addIssue({ code: "custom", message: mensaje });
+      return z.NEVER;
+    }
+    return `+56${numero}`;
+  });
+
+const celularProveedor = numeroChileno(
+  /^9\d{8}$/,
+  "Ingresa un celular chileno, por ejemplo +56 9 8765 4321.",
+);
+const telefonoFijoProveedor = numeroChileno(
+  /^(?:2\d{8}|(?:3[2-5]|[47][1-35]|5[1-3578]|6[13-57]|8[1-9])\d{7}|80[1-8]\d{6})$/,
+  "Ingresa un teléfono fijo chileno con código de área, por ejemplo +56 45 223 4567.",
+);
+
 export const marcaSchema = z.object({
   nombre: texto("el nombre", 80, 2),
   laboratorio: opcional(120),
@@ -51,12 +72,19 @@ export const proveedorSchema = z.object({
   razonSocial: texto("la razón social", 120, 3),
   nombreFantasia: opcional(120),
   contacto: opcional(120),
-  telefono: opcional(30),
+  celular: celularProveedor,
+  telefono: telefonoFijoProveedor,
   email: z
     .union([z.email("Ingresa un correo válido."), z.literal("")])
     .default(""),
   direccion: opcional(160),
   activo: z.boolean().default(true),
+});
+
+export const proveedorNuevoSchema = proveedorSchema.extend({
+  celular: celularProveedor.refine((value) => value !== "", {
+    message: "Ingresa el celular del proveedor.",
+  }),
 });
 
 // Compras

@@ -3,13 +3,24 @@ import { Prisma } from "@/generated/privada/client";
 import type { PharmacyDb } from "@/lib/db/pharmacy-db";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import type { StockEdit } from "@/lib/types/stock-y-lotes";
-import { stockDate, stockExpiry } from "./stock-dates";
+import {
+  diaDb,
+  fechaVencimientoAsistencial,
+  stockDate,
+  stockExpiry,
+  vencioEnAsistencial,
+} from "./stock-dates";
 
 export async function editStock(
   input: StockEdit,
   userId: number,
   db: PharmacyDb = prismaPrivada as unknown as PharmacyDb,
 ) {
+  const asistencial = db !== (prismaPrivada as unknown as PharmacyDb);
+  const vencimiento = asistencial
+    ? diaDb(input.fechaVencimiento)
+    : stockExpiry(input.fechaVencimiento);
+  const fechaRotulo = asistencial ? fechaVencimientoAsistencial : stockDate;
   if (input.fechaFabricacion > stockDate(new Date()))
     throw new Error("La fecha de fabricación no puede estar en el futuro.");
   return db.$transaction(
@@ -36,6 +47,8 @@ export async function editStock(
           "La cantidad no puede quedar por debajo de las unidades en cuarentena.",
         );
       if (stock && input.cantidad > stock.cantidad) {
+        if (asistencial && vencioEnAsistencial(vencimiento))
+          throw new Error("No se puede añadir stock a un lote vencido.");
         const producto = await tx.medicamento.findUnique({
           where: { id: lot.medicamentoId },
           select: { frioMinimo: true },
@@ -50,7 +63,7 @@ export async function editStock(
         data: {
           numeroLote: input.numeroLote,
           fechaFabricacion: new Date(`${input.fechaFabricacion}T12:00:00Z`),
-          fechaVencimiento: stockExpiry(input.fechaVencimiento),
+          fechaVencimiento: vencimiento,
         },
       });
       if (stock)
@@ -63,7 +76,7 @@ export async function editStock(
           tipo: "AJUSTE",
           cantidad: stock ? input.cantidad - stock.cantidad : 0,
           loteId: lot.id,
-          motivo: `Edición por usuario #${userId} · ${stock?.ubicacion.nombre ?? "Lote sin ubicación"} · Stock ${stock?.cantidad ?? 0} → ${input.cantidad} · Lote ${lot.numeroLote} → ${input.numeroLote} · Fabricación ${lot.fechaFabricacion ? stockDate(lot.fechaFabricacion) : "Sin fecha"} → ${input.fechaFabricacion} · Vencimiento ${stockDate(lot.fechaVencimiento)} → ${input.fechaVencimiento} · ${input.motivo}`,
+          motivo: `Edición por usuario #${userId} · ${stock?.ubicacion.nombre ?? "Lote sin ubicación"} · Stock ${stock?.cantidad ?? 0} → ${input.cantidad} · Lote ${lot.numeroLote} → ${input.numeroLote} · Fabricación ${lot.fechaFabricacion ? stockDate(lot.fechaFabricacion) : "Sin fecha"} → ${input.fechaFabricacion} · Vencimiento ${fechaRotulo(lot.fechaVencimiento)} → ${input.fechaVencimiento} · ${input.motivo}`,
         },
       });
       return { success: true };

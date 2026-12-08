@@ -38,7 +38,9 @@ async function PanelContent({ params }: PharmacyParams) {
       access,
       sucursalId === undefined ? undefined : { sucursalId },
     ),
-    db && canSeeDispensations ? db.dispensacion.count({ where }) : null,
+    db && canSeeDispensations
+      ? db.dispensacion.count({ where: { ...where, detalles: { some: {} } } })
+      : null,
     db && canSeeDispensations
       ? db.dispensacionDetalle.aggregate({
           where: { dispensacion: where },

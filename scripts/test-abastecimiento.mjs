@@ -30,6 +30,53 @@ function load(path) {
 }
 const v = load("../src/lib/validation/abastecimiento.ts");
 
+// Celular y teléfono fijo se validan por separado y se guardan con +56.
+const proveedor = { rut: "12.345.678-5", razonSocial: "Proveedor de prueba" };
+const sinNumeros = v.proveedorSchema.parse(proveedor);
+assert.equal(sinNumeros.celular, "");
+assert.equal(sinNumeros.telefono, "");
+assert.equal(v.proveedorNuevoSchema.safeParse(proveedor).success, false);
+assert.equal(
+  v.proveedorNuevoSchema.parse({ ...proveedor, celular: "9 8765 4321" })
+    .telefono,
+  "",
+);
+const conAmbosNumeros = v.proveedorNuevoSchema.parse({
+  ...proveedor,
+  celular: "9 8765 4321",
+  telefono: "45 223 4567",
+});
+assert.equal(conAmbosNumeros.celular, "+56987654321");
+assert.equal(conAmbosNumeros.telefono, "+56452234567");
+assert.deepEqual(v.proveedorSchema.parse(conAmbosNumeros), conAmbosNumeros);
+for (const [telefono, esperado] of [
+  ["", ""],
+  ["   ", ""],
+  ["+56 (2) 2421-3500", "+56224213500"],
+  ["56452234567", "+56452234567"],
+]) {
+  assert.equal(
+    v.proveedorSchema.parse({ ...proveedor, telefono }).telefono,
+    esperado,
+  );
+}
+for (const telefono of [
+  "12345",
+  "2234567",
+  "312345678",
+  "+54 45 223 4567",
+  "45 223 456x",
+  "9 8765 4321",
+]) {
+  const resultado = v.proveedorSchema.safeParse({ ...proveedor, telefono });
+  assert.equal(resultado.success, false);
+  assert.deepEqual(resultado.error.issues[0].path, ["telefono"]);
+}
+for (const celular of ["", "87654321", "45 223 4567", "+54 9 8765 4321"]) {
+  const resultado = v.proveedorNuevoSchema.safeParse({ ...proveedor, celular });
+  assert.equal(resultado.success, false);
+  assert.deepEqual(resultado.error.issues[0].path, ["celular"]);
+}
 // Orden de compra
 const orden = (items) =>
   v.ordenCompraSchema.safeParse({ proveedorId: 1, items });

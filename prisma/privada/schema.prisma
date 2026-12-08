@@ -665,6 +665,7 @@ model Proveedor {
   razonSocial    String
   nombreFantasia String?
   contacto       String?
+  celular        String?
   telefono       String?
   email          String?
   direccion      String?

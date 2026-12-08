@@ -219,11 +219,27 @@ const inventoryOnly = await server.dashboardSnapshot(
   {
     ...db,
     venta: { findMany: () => assert.fail("Se consultaron ventas sin permiso") },
+    medicamento: {
+      findMany: async () =>
+        (await db.medicamento.findMany()).map((producto) => ({
+          ...producto,
+          lotes: producto.lotes.map((lote) => ({
+            ...lote,
+            fechaVencimiento: dates.diaDb(
+              lote.numeroLote === "CERCANO"
+                ? today
+                : dates.stockDate(lote.fechaVencimiento),
+            ),
+          })),
+        })),
+    },
   },
   { sales: false, inventory: true },
 );
 assert.deepEqual(inventoryOnly.ventas, []);
 assert.equal(inventoryOnly.disponibles, snapshot.disponibles);
+assert.equal(inventoryOnly.vencimientos[1].fechaRotulo, today);
+assert.equal(inventoryOnly.vencimientos[1].dias, 0);
 const salesOnly = await server.dashboardSnapshot(
   {
     ...db,

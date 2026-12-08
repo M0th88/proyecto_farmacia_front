@@ -217,6 +217,35 @@
   padding: 8px 10px;
 }
 
+.campoConPrefijo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 10px;
+  border: 1px solid #d9e2dc;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.campoConPrefijo:focus-within {
+  outline: 2px solid #2e7455;
+  outline-offset: 2px;
+}
+
+.campoConPrefijo > span {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.form .campoConPrefijo input[type="tel"] {
+  min-width: 0;
+  min-height: 36px;
+  padding-left: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+}
+
 .celda {
   min-width: 90px;
 }

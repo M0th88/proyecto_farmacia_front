@@ -9,8 +9,9 @@ const globalForPrisma = globalThis as unknown as {
   prismaAsistencialOperativa?: PrismaClient;
 };
 const cachedClient = globalForPrisma.prismaAsistencialOperativa;
+// La recarga de desarrollo puede conservar una instancia del cliente anterior.
 export const prismaAsistencial =
-  cachedClient && typeof cachedClient.casoRam?.findMany === "function"
+  cachedClient instanceof PrismaClient
     ? cachedClient
     : new PrismaClient({
         adapter: new PrismaPg({
