@@ -5,8 +5,14 @@ import { isPharmacy, pharmacies } from "@/lib/auth/pharmacies";
 import { createSessionToken } from "@/lib/auth/session";
 
 type Context = { params: Promise<{ pharmacy: string }> };
-const sameOrigin = (request: NextRequest) =>
-  request.headers.get("origin") === request.nextUrl.origin;
+function sameOrigin(request: NextRequest) {
+  const host = request.headers.get("host");
+  // In self-hosted Next.js, nextUrl can refer to the internal listener.
+  return (
+    !!host &&
+    request.headers.get("origin") === `${request.nextUrl.protocol}//${host}`
+  );
+}
 
 export async function POST(request: NextRequest, { params }: Context) {
   if (!sameOrigin(request))
