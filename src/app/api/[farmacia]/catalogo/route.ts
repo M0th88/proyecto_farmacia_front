@@ -1,6 +1,7 @@
 import { pharmacyRoute } from "@/lib/auth/pharmacy-route";
 import { getPharmacyUser } from "@/lib/auth/session";
 import { roleHasPermission } from "@/lib/private/permissions";
+import { stockDate, vencioEnAsistencial } from "@/lib/private/stock-dates";
 
 import * as privada from "./_privada";
 
@@ -26,7 +27,7 @@ export const GET = pharmacyRoute(async (_request, pharmacy, db) => {
       },
       orderBy: { nombre: "asc" },
     });
-    const ahora = new Date();
+    const hoy = stockDate(new Date());
     return Response.json(
       medicamentos.map((m) => ({
         id: m.id,
@@ -39,7 +40,7 @@ export const GET = pharmacyRoute(async (_request, pharmacy, db) => {
         condicionVenta: m.condicionVenta,
         stockMinimo: m.stockMinimo,
         stock: m.lotes
-          .filter((l) => l.fechaVencimiento > ahora)
+          .filter((l) => !vencioEnAsistencial(l.fechaVencimiento, hoy))
           .reduce(
             (s, l) =>
               s +

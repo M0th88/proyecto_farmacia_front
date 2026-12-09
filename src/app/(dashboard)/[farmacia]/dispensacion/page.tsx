@@ -5,6 +5,7 @@ import {
   fichaPaciente,
   listarPendientes,
 } from "@/lib/asistencial/dispensacion";
+import { recetasPaciente } from "@/lib/asistencial/recetas";
 import { registrarEvento } from "@/lib/auditoria/eventos";
 import {
   type PharmacyParams,
@@ -20,6 +21,8 @@ import {
 import { hoyChile } from "@/lib/validation/recetas";
 import { SinPermiso, SoloAsistencial } from "../_components/solo-asistencial";
 import { Dispensacion } from "./_components/dispensacion";
+
+import { RetomarPendiente } from "./_components/retomar-pendiente";
 
 export const instant = false;
 
@@ -145,11 +148,24 @@ export default async function DispensacionPage({
         ? "PERMITIDO"
         : "NO_ENCONTRADO",
     });
+  if (id)
+    return (
+      <RetomarPendiente key={id} fichaInicial={ficha} pendienteInicial={id} />
+    );
+
+  const recetas = ficha ? await recetasPaciente(ficha.rut) : [];
+  if (ficha)
+    await registrarEvento(prismaAsistencial, "asistencial", user.id, {
+      accion: "CONSULTAR",
+      entidad: "PACIENTE",
+      entidadId: ficha.id,
+      motivo: "FICHA",
+    });
   return (
     <Dispensacion
-      key={id ?? ficha?.rut}
+      key={ficha?.rut}
       fichaInicial={ficha}
-      pendienteInicial={id}
+      recetasIniciales={recetas}
     />
   );
 }

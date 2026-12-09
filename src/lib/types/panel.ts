@@ -24,6 +24,7 @@ export type DashboardData = {
     id: number;
     nombre: string;
     lote: string;
+    fechaRotulo?: string;
     dias: number;
     cantidad: number;
   }[];

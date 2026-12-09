@@ -14,11 +14,18 @@ import { datosInvalidos, usuarioAsistencial } from "../_auth";
 export async function GET(request: Request) {
   const auth = await usuarioAsistencial("pos");
   if (auth.error) return auth.error;
-  const rut = rutSchema("RUT").safeParse(
-    new URL(request.url).searchParams.get("rut") ?? "",
-  );
+  const params = new URL(request.url).searchParams;
+  const rut = rutSchema("RUT").safeParse(params.get("rut") ?? "");
   if (!rut.success) return datosInvalidos(rut.error.issues);
-  const ficha = await fichaPaciente(rut.data);
+  const antes = z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(2_147_483_647)
+    .optional()
+    .safeParse(params.get("antes") ?? undefined);
+  if (!antes.success) return datosInvalidos(antes.error.issues);
+  const ficha = await fichaPaciente(rut.data, antes.data);
   await registrarEvento(db, "asistencial", auth.user.id, {
     accion: "CONSULTAR",
     entidad: "PACIENTE",

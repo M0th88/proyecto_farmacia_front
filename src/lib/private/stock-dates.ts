@@ -6,11 +6,22 @@ export const stockDate = (date: Date) =>
     day: "2-digit",
   }).format(date);
 
-export function fechaVencimientoAsistencial(fecha: Date) {
-  const iso = fecha.toISOString();
-  // Remesas guarda días de rótulo a medianoche UTC; Stocks y Lotes guarda el corte en Chile.
-  return iso.endsWith("T00:00:00.000Z") ? iso.slice(0, 10) : stockDate(fecha);
-}
+// PostgreSQL DATE se representa en Prisma a medianoche UTC, sin hora de rótulo.
+export const fechaVencimientoAsistencial = (fecha: Date) =>
+  fecha.toISOString().slice(0, 10);
+
+export const diaDb = (dia: string) => new Date(`${dia}T00:00:00Z`);
+
+// El día del rótulo está incluido. El cambio de día se determina en Chile.
+export const vencioEnAsistencial = (fecha: Date, hoy = stockDate(new Date())) =>
+  fechaVencimientoAsistencial(fecha) < hoy;
+
+export const diasParaVencerEnAsistencial = (fecha: Date, hoy: string) =>
+  (fecha.getTime() - diaDb(hoy).getTime()) / 86400000;
+
+// La tabla compartida recibe días de Asistencial e instantes de Privada.
+export const fechaFilaStock = (valor: string) =>
+  valor.length === 10 ? valor : stockDate(new Date(valor));
 
 // Count calendar dates in Chile rather than rounding partial 24-hour periods.
 export function stockDaysRemaining(expires: Date, now: Date = new Date()) {

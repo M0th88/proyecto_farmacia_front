@@ -13,7 +13,8 @@ export const prismaPrivada =
   cachedClient &&
   typeof cachedClient.ubicacionGeografica?.findMany === "function" &&
   typeof cachedClient.devolucionCliente?.findMany === "function" &&
-  typeof cachedClient.casoRam?.findMany === "function"
+  typeof cachedClient.casoRam?.findMany === "function" &&
+  cachedClient.proveedor?.fields?.celular
     ? cachedClient
     : new PrismaClient({
         adapter: new PrismaPg({

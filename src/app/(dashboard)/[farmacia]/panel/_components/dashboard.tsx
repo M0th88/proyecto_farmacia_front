@@ -407,6 +407,7 @@ export function Dashboard({
                       {lot.nombre}
                       <small>
                         Lote {lot.lote} · {number(lot.cantidad)} unidades
+                        {lot.fechaRotulo && ` · Vence ${lot.fechaRotulo}`}
                       </small>
                     </span>
                     <b

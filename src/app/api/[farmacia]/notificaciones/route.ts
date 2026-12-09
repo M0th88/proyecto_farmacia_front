@@ -130,7 +130,10 @@ export const GET = pharmacyRoute(async (_request, pharmacy, db) => {
       : [],
     !isPrivate && roleHasPermission(user.rol, "pos")
       ? db.dispensacion.count({
-          where: { solicitudes: { some: { pendiente: { gt: 0 } } } },
+          where: {
+            recetaId: null,
+            solicitudes: { some: { pendiente: { gt: 0 } } },
+          },
         })
       : 0,
   ]);

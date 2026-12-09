@@ -5,7 +5,13 @@ import { prismaPrivada } from "@/lib/db/prisma-privada";
 import { stockDisponibleFefo } from "@/lib/fefo";
 import type { PaginationResponse } from "@/lib/types/pagination";
 import type { StockMetrics, StockRow } from "@/lib/types/stock-y-lotes";
-import { stockDaysRemaining } from "./stock-dates";
+import {
+  diasParaVencerEnAsistencial,
+  fechaVencimientoAsistencial,
+  stockDate,
+  stockDaysRemaining,
+  vencioEnAsistencial,
+} from "./stock-dates";
 
 export const stockListSchema = z.object({
   page: z.coerce.number().int().min(0).default(0),
@@ -59,6 +65,9 @@ export async function stockSnapshot(db?: PharmacyDb, sucursalId?: number) {
           },
         });
   const now = new Date();
+  const hoy = stockDate(now);
+  const vencido = (fecha: Date) =>
+    db ? vencioEnAsistencial(fecha, hoy) : fecha <= now;
   const metrics: StockMetrics = {
     productos: products.length,
     bajo: 0,
@@ -68,7 +77,7 @@ export async function stockSnapshot(db?: PharmacyDb, sucursalId?: number) {
   const rows: StockRow[] = [];
   for (const product of products) {
     const available = product.lotes
-      .filter((lot) => lot.fechaVencimiento > now)
+      .filter((lot) => !vencido(lot.fechaVencimiento))
       .reduce(
         (sum, lot) =>
           sum +
@@ -109,8 +118,10 @@ export async function stockSnapshot(db?: PharmacyDb, sucursalId?: number) {
         (sum, stock) => sum + stock.cantidad,
         0,
       );
-      const expired = lot.fechaVencimiento <= now;
-      const days = stockDaysRemaining(lot.fechaVencimiento, now);
+      const expired = vencido(lot.fechaVencimiento);
+      const days = db
+        ? diasParaVencerEnAsistencial(lot.fechaVencimiento, hoy)
+        : stockDaysRemaining(lot.fechaVencimiento, now);
       const near = !expired && days <= 30;
       if (quantity > 0 && expired) metrics.vencidos++;
       if (quantity > 0 && near) metrics.proximos++;
@@ -119,7 +130,9 @@ export async function stockSnapshot(db?: PharmacyDb, sucursalId?: number) {
         loteId: lot.id,
         numeroLote: lot.numeroLote,
         fechaFabricacion: lot.fechaFabricacion?.toISOString() ?? null,
-        fechaVencimiento: lot.fechaVencimiento.toISOString(),
+        fechaVencimiento: db
+          ? fechaVencimientoAsistencial(lot.fechaVencimiento)
+          : lot.fechaVencimiento.toISOString(),
         diasParaVencer: days,
         estado: expired
           ? ("Vencido" as const)

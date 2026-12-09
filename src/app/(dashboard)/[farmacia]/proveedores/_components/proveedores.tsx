@@ -9,7 +9,11 @@ import g from "@/components/gestion.module.css";
 import { Modal } from "@/components/ui/modal";
 import { enviar } from "@/lib/client-api";
 import { formatRut } from "@/lib/user-input";
-import { proveedorSchema } from "@/lib/validation/abastecimiento";
+import {
+  proveedorNuevoSchema,
+  proveedorSchema,
+} from "@/lib/validation/abastecimiento";
+import { normalizePhone } from "@/lib/validation/user-fields";
 
 type Proveedor = {
   id: number;
@@ -17,6 +21,7 @@ type Proveedor = {
   razonSocial: string;
   nombreFantasia: string;
   contacto: string;
+  celular: string;
   telefono: string;
   email: string;
   direccion: string;
@@ -32,19 +37,53 @@ const vacio: Borrador = {
   razonSocial: "",
   nombreFantasia: "",
   contacto: "",
+  celular: "",
   telefono: "",
   email: "",
   direccion: "",
   activo: true,
 };
-const CAMPOS: { k: keyof Borrador; label: string; max: number }[] = [
-  { k: "razonSocial", label: "Razón social", max: 120 },
+const CAMPOS: {
+  k: keyof Borrador;
+  label: string;
+  max: number;
+  type?: "email" | "tel";
+  placeholder?: string;
+  prefijo?: "+569" | "+56";
+}[] = [
+  { k: "razonSocial", label: "Nombre o Razón Social", max: 120 },
   { k: "nombreFantasia", label: "Nombre de fantasía", max: 120 },
-  { k: "contacto", label: "Contacto", max: 120 },
-  { k: "telefono", label: "Teléfono", max: 30 },
-  { k: "email", label: "Correo", max: 120 },
+  { k: "contacto", label: "Nombre de la persona de contacto", max: 120 },
+  {
+    k: "celular",
+    label: "Celular",
+    max: 30,
+    type: "tel",
+    placeholder: "8765 4321",
+    prefijo: "+569",
+  },
+  {
+    k: "telefono",
+    label: "Teléfono fijo (opcional)",
+    max: 30,
+    type: "tel",
+    placeholder: "45 223 4567",
+    prefijo: "+56",
+  },
+  { k: "email", label: "Correo", max: 120, type: "email" },
   { k: "direccion", label: "Dirección", max: 160 },
 ];
+
+function numeroSinPrefijo(value: string, prefijo: "+569" | "+56") {
+  if (value.startsWith(prefijo)) return value.slice(prefijo.length);
+  const numero = normalizePhone(value);
+  if (numero.startsWith(prefijo)) return numero.slice(prefijo.length);
+  const prefijoSinMas = prefijo.slice(1);
+  if (/^56\d{9}$/.test(numero) && numero.startsWith(prefijoSinMas))
+    return numero.slice(prefijoSinMas.length);
+  if (prefijo === "+569" && /^9\d{8}$/.test(numero)) return numero.slice(1);
+  return value;
+}
 
 export function Proveedores({ proveedores }: { proveedores: Proveedor[] }) {
   const router = useRouter();
@@ -62,7 +101,8 @@ export function Proveedores({ proveedores }: { proveedores: Proveedor[] }) {
 
   async function guardar() {
     if (!form) return;
-    const parsed = proveedorSchema.safeParse(form);
+    const schema = form.id ? proveedorSchema : proveedorNuevoSchema;
+    const parsed = schema.safeParse(form);
     if (!parsed.success)
       return setError(parsed.error.issues[0]?.message ?? "Revisa los datos.");
     setOcupado(true);
@@ -167,9 +207,9 @@ export function Proveedores({ proveedores }: { proveedores: Proveedor[] }) {
                     </td>
                     <td>
                       {p.contacto || "—"}
-                      <small>
-                        {[p.telefono, p.email].filter(Boolean).join(" · ")}
-                      </small>
+                      {p.celular && <small>Celular {p.celular}</small>}
+                      {p.telefono && <small>Fijo {p.telefono}</small>}
+                      {p.email && <small>{p.email}</small>}
                     </td>
                     <td className={g.num}>{p.ordenes}</td>
                     <td>
@@ -245,20 +285,47 @@ export function Proveedores({ proveedores }: { proveedores: Proveedor[] }) {
                   }
                 />
               </label>
-              {CAMPOS.map((c) => (
-                <label key={c.k} htmlFor={`${id}-${c.k}`}>
-                  {c.label}
+              {CAMPOS.map(({ k, label, max, type, placeholder, prefijo }) => {
+                const valor = String(form[k] ?? "");
+                const input = (
                   <input
-                    id={`${id}-${c.k}`}
-                    value={String(form[c.k] ?? "")}
-                    maxLength={c.max}
-                    type={c.k === "email" ? "email" : "text"}
-                    onChange={(e) =>
-                      setForm({ ...form, [c.k]: e.target.value })
-                    }
+                    id={`${id}-${k}`}
+                    value={prefijo ? numeroSinPrefijo(valor, prefijo) : valor}
+                    maxLength={max}
+                    type={type ?? "text"}
+                    inputMode={prefijo ? "tel" : undefined}
+                    placeholder={placeholder}
+                    onChange={(e) => {
+                      const escrito = e.target.value;
+                      const numero = prefijo
+                        ? numeroSinPrefijo(escrito, prefijo)
+                        : escrito;
+                      setForm({
+                        ...form,
+                        [k]:
+                          prefijo && numero.trim()
+                            ? `${prefijo}${numero}`
+                            : numero,
+                      });
+                    }}
                   />
-                </label>
-              ))}
+                );
+                return (
+                  <label key={k} htmlFor={`${id}-${k}`}>
+                    {k === "celular" && !form.id
+                      ? "Celular (obligatorio)"
+                      : label}
+                    {prefijo ? (
+                      <span className={g.campoConPrefijo}>
+                        <span>{prefijo === "+569" ? "+56 9" : prefijo}</span>
+                        {input}
+                      </span>
+                    ) : (
+                      input
+                    )}
+                  </label>
+                );
+              })}
             </div>
             <label className={g.check}>
               <input

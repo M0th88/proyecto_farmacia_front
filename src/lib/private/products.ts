@@ -13,7 +13,7 @@ import type {
   ProductRow,
 } from "@/lib/types/productos";
 import { emptyChileFields } from "@/lib/types/productos";
-import { stockDate } from "./stock-dates";
+import { fechaVencimientoAsistencial, stockDate } from "./stock-dates";
 
 export const productListSchema = z.object({
   page: z.coerce.number().int().min(0).default(0),
@@ -271,6 +271,7 @@ export async function productLabel(
   id: number,
   db: PharmacyDb = prismaPrivada as unknown as PharmacyDb,
 ): Promise<ProductLabel | null> {
+  const privada = db === (prismaPrivada as unknown as PharmacyDb);
   const product = await db.medicamento.findUnique({
     where: { id },
     select: {
@@ -283,7 +284,7 @@ export async function productLabel(
           id: true,
           numeroLote: true,
           fechaVencimiento: true,
-          ...(db === (prismaPrivada as unknown as PharmacyDb) && {
+          ...(privada && {
             precisionVencimiento: true,
             rotuloVencimiento: true,
           }),
@@ -304,7 +305,9 @@ export async function productLabel(
     lotes: product.lotes.map((lote) => ({
       id: lote.id,
       numero: lote.numeroLote,
-      vencimiento: stockDate(lote.fechaVencimiento),
+      vencimiento: privada
+        ? stockDate(lote.fechaVencimiento)
+        : fechaVencimientoAsistencial(lote.fechaVencimiento),
       ...("precisionVencimiento" in lote &&
         (lote.precisionVencimiento !== "DIA" ||
           !("rotuloVencimiento" in lote && lote.rotuloVencimiento)) && {

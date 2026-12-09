@@ -12,7 +12,7 @@ import { RecordDetails } from "@/components/record-details";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
-import { stockDate } from "@/lib/private/stock-dates";
+import { fechaFilaStock, stockDate } from "@/lib/private/stock-dates";
 import {
   type StockEdit,
   type StockRow,
@@ -52,8 +52,7 @@ export function StockRecordDialog({
     queryFn: stockOptions.bind(null, pharmacy),
     enabled: editing && row.loteId === null,
   });
-  const date = (value: string | null) =>
-    value ? stockDate(new Date(value)) : "—";
+  const date = (value: string | null) => (value ? fechaFilaStock(value) : "—");
   return (
     <Modal
       open
@@ -139,10 +138,10 @@ function StockEditForm({
       cantidadAnterior: row.cantidad,
       numeroLote: row.numeroLote ?? "",
       fechaFabricacion: row.fechaFabricacion
-        ? stockDate(new Date(row.fechaFabricacion))
+        ? fechaFilaStock(row.fechaFabricacion)
         : "",
       fechaVencimiento: row.fechaVencimiento
-        ? stockDate(new Date(row.fechaVencimiento))
+        ? fechaFilaStock(row.fechaVencimiento)
         : "",
       cantidad: row.cantidad,
       motivo: "",

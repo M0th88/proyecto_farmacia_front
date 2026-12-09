@@ -6,6 +6,7 @@ import {
 import { requirePharmacyUser } from "@/lib/auth/session";
 import { prismaAsistencial as db } from "@/lib/db/prisma-asistencial";
 import { canOperate } from "@/lib/fefo";
+import { fechaVencimientoAsistencial } from "@/lib/private/stock-dates";
 import { SinPermiso, SoloAsistencial } from "../_components/solo-asistencial";
 import styles from "../dispensacion/_components/dispensacion.module.css";
 import { NuevaRemesa } from "./_components/nueva-remesa";
@@ -70,8 +71,8 @@ export default async function RemesasPage({ params }: PharmacyParams) {
         <div>
           <h1>Remesas CENABAST</h1>
           <span>
-            Recepción de medicamentos de la Central de Abastecimiento: cada lote
-            entra al stock con su vencimiento para la salida FEFO.
+            Los lotes pueden dispensarse hasta que termine el día de vencimiento
+            del rótulo, en horario de Chile.
           </span>
         </div>
       </header>
@@ -118,7 +119,7 @@ export default async function RemesasPage({ params }: PharmacyParams) {
                       <small key={d.id} style={{ display: "block" }}>
                         {d.lote.medicamento.nombre} · lote {d.lote.numeroLote} ·
                         vence{" "}
-                        {d.lote.fechaVencimiento.toISOString().slice(0, 10)} ·{" "}
+                        {fechaVencimientoAsistencial(d.lote.fechaVencimiento)} ·{" "}
                         {d.cantidad} u.
                       </small>
                     ))}

@@ -4,6 +4,7 @@ import type { Prisma as PrismaPrivada } from "@/generated/privada/client";
 import { registrarEvento } from "@/lib/auditoria/eventos";
 import { pharmacyRoute } from "@/lib/auth/pharmacy-route";
 import { getPharmacyUser } from "@/lib/auth/session";
+import { panelDay } from "@/lib/dashboard-summary";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import {
   DIAS_PROXIMO_VENCIMIENTO,
@@ -20,7 +21,13 @@ import {
   LibroError,
   registrarMovimientoStock,
 } from "@/lib/private/controlados";
-import { stockDate, stockExpiry } from "@/lib/private/stock-dates";
+import {
+  diaDb,
+  fechaVencimientoAsistencial,
+  stockDate,
+  stockExpiry,
+  vencioEnAsistencial,
+} from "@/lib/private/stock-dates";
 import { tiposCuarentena } from "@/lib/types/cuarentena";
 
 const vistaSchema = z.enum([...tiposCuarentena, "SEGREGAR", "VENCIDOS"]);
@@ -88,20 +95,16 @@ const filtrosSegregar = z.object({
     .default("todos"),
 });
 
-function finDiaRelativo(hoy: string, dias: number) {
-  const fecha = new Date(Date.parse(hoy) + dias * 86400000);
-  return stockExpiry(fecha.toISOString().slice(0, 10));
-}
-
 function filtroSegregar(
   filtros: z.infer<typeof filtrosSegregar>,
   privada: boolean,
+  hoy: string,
 ): PrismaPrivada.StockWhereInput {
   const { alerta, buscar } = filtros;
   const texto = { contains: buscar, mode: "insensitive" } as const;
-  const hoy = stockDate(new Date());
-  const ayer = finDiaRelativo(hoy, -1);
-  const limite = finDiaRelativo(hoy, DIAS_PROXIMO_VENCIMIENTO);
+  const fechaDb = privada ? stockExpiry : diaDb;
+  const ayer = fechaDb(panelDay(hoy, -1));
+  const limite = fechaDb(panelDay(hoy, DIAS_PROXIMO_VENCIMIENTO));
   const fechaVencimiento =
     alerta === "rojo"
       ? { lte: ayer }
@@ -175,12 +178,14 @@ export const GET = pharmacyRoute(async (request, farmacia, db) => {
   if (filtros && !filtros.success)
     return Response.json({ error: "Revisa los filtros." }, { status: 400 });
   const tabla = filtros?.data;
+  const hoy = stockDate(new Date());
   // pharmacyRoute uses the common schema for typing. Only the private client receives label fields.
   const where = {
     ...(tabla
       ? (filtroSegregar(
           tabla,
           farmacia === "privada",
+          hoy,
         ) as Prisma.StockWhereInput)
       : { cantidad: { gt: 0 } }),
     ubicacionId,
@@ -238,9 +243,11 @@ export const GET = pharmacyRoute(async (request, farmacia, db) => {
       cantidadBloqueada: stock.cantidadBloqueada,
       ubicacion: stock.ubicacion.nombre,
       vencimiento:
-        farmacia === "asistencial" || rotulo?.precisionVencimiento === "DIA"
-          ? stockDate(stock.lote.fechaVencimiento)
-          : null,
+        farmacia === "asistencial"
+          ? fechaVencimientoAsistencial(stock.lote.fechaVencimiento)
+          : rotulo?.precisionVencimiento === "DIA"
+            ? stockDate(stock.lote.fechaVencimiento)
+            : null,
       rotulo: rotulo?.rotuloVencimiento ?? null,
       vencimientoPorVerificar:
         rotulo?.precisionVencimiento === "DIA" && !rotulo.rotuloVencimiento,
@@ -263,7 +270,7 @@ export const GET = pharmacyRoute(async (request, farmacia, db) => {
         .filter(
           (stock) =>
             vista.data !== "VENCIDOS" ||
-            etiquetaVencimiento(stock.vencimiento).color === "rojo",
+            etiquetaVencimiento(stock.vencimiento, hoy).color === "rojo",
         ),
       casos: casos.map(({ stock, ...caso }) => ({
         ...caso,
@@ -374,7 +381,9 @@ export const POST = pharmacyRoute(async (request, farmacia, db) => {
           const hoy = stockDate(new Date());
           if (
             !stock ||
-            stockDate(stock.lote.fechaVencimiento) >= hoy ||
+            !(farmacia === "asistencial"
+              ? vencioEnAsistencial(stock.lote.fechaVencimiento, hoy)
+              : stockDate(stock.lote.fechaVencimiento) < hoy) ||
             ("precisionVencimiento" in stock.lote &&
               (stock.lote.precisionVencimiento !== "DIA" ||
                 !(
@@ -453,7 +462,12 @@ export const POST = pharmacyRoute(async (request, farmacia, db) => {
             "Resuelve primero la excursión del equipo en Cadena de frío.",
           );
         const ahora = new Date();
-        if (!rechazo && caso.stock.lote.fechaVencimiento <= ahora)
+        const vence = caso.stock.lote.fechaVencimiento;
+        const vencido =
+          farmacia === "asistencial"
+            ? vencioEnAsistencial(vence, stockDate(ahora))
+            : vence <= ahora;
+        if (!rechazo && vencido)
           throw new ConflictoInventario(
             "El lote venció. Registra el retiro físico para cerrar el caso.",
           );
@@ -484,7 +498,14 @@ export const POST = pharmacyRoute(async (request, farmacia, db) => {
           where: {
             id: caso.stockId,
             cantidadBloqueada: { gte: caso.cantidad },
-            ...(!rechazo && { lote: { fechaVencimiento: { gt: new Date() } } }),
+            ...(!rechazo && {
+              lote: {
+                fechaVencimiento:
+                  farmacia === "asistencial"
+                    ? { gte: diaDb(stockDate(new Date())) }
+                    : { gt: new Date() },
+              },
+            }),
           },
           data: {
             cantidadBloqueada: { decrement: caso.cantidad },

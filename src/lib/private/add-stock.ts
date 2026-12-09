@@ -3,15 +3,27 @@ import { Prisma } from "@/generated/privada/client";
 import type { PharmacyDb } from "@/lib/db/pharmacy-db";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import type { StockEntry } from "@/lib/types/stock-y-lotes";
-import { stockDate, stockExpiry } from "./stock-dates";
+import {
+  diaDb,
+  fechaVencimientoAsistencial,
+  stockDate,
+  stockExpiry,
+  vencioEnAsistencial,
+} from "./stock-dates";
 
 export async function addStock(
   input: StockEntry,
   userId: number,
   db: PharmacyDb = prismaPrivada as unknown as PharmacyDb,
 ) {
-  const expires = stockExpiry(input.fechaVencimiento);
-  if (expires <= new Date())
+  const asistencial = db !== (prismaPrivada as unknown as PharmacyDb);
+  const expires = asistencial
+    ? diaDb(input.fechaVencimiento)
+    : stockExpiry(input.fechaVencimiento);
+  const vencido = (fecha: Date) =>
+    asistencial ? vencioEnAsistencial(fecha) : fecha <= new Date();
+  const fechaRotulo = asistencial ? fechaVencimientoAsistencial : stockDate;
+  if (vencido(expires))
     throw new Error("No se puede añadir stock a un lote vencido.");
   if (input.fechaFabricacion && input.fechaFabricacion > stockDate(new Date()))
     throw new Error("La fecha de fabricación no puede estar en el futuro.");
@@ -56,14 +68,14 @@ export async function addStock(
         },
       });
       if (
-        stockDate(lot.fechaVencimiento) !== input.fechaVencimiento ||
+        fechaRotulo(lot.fechaVencimiento) !== input.fechaVencimiento ||
         (lot.fechaFabricacion &&
           stockDate(lot.fechaFabricacion) !== input.fechaFabricacion)
       )
         throw new Error(
           "El lote ya existe con otras fechas. Selecciona sus fechas registradas o usa otro número de lote.",
         );
-      if (lot.fechaVencimiento <= new Date())
+      if (vencido(lot.fechaVencimiento))
         throw new Error("No se puede añadir stock a un lote vencido.");
       if (!lot.fechaFabricacion) {
         await tx.lote.update({

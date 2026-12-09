@@ -22,6 +22,24 @@ export const parentescos = [
   "Otro",
 ] as const;
 
+export const tiposRecetaAsistencial = ["AGUDA", "CONTINUIDAD"] as const;
+export const etiquetaRecetaAsistencial = {
+  AGUDA: "Tratamiento agudo",
+  CONTINUIDAD: "Tratamiento de continuidad",
+} as const;
+export const motivosPendienteAsistencial = [
+  "FALTA_STOCK",
+  "RECHAZO_PACIENTE",
+  "REVISION_TECNICA",
+  "OTRO",
+] as const;
+export const etiquetaMotivoPendiente = {
+  FALTA_STOCK: "Falta de stock",
+  RECHAZO_PACIENTE: "Rechazo del paciente",
+  REVISION_TECNICA: "Revisión técnica",
+  OTRO: "Otro motivo",
+} as const;
+
 export const rutSchema = (campo: string) =>
   z
     .string()
@@ -39,17 +57,10 @@ const nombre = (campo: string) =>
     .min(3, `Ingresa el nombre ${campo}.`)
     .max(120, `El nombre ${campo} es demasiado largo.`);
 
-export const dispensacionSchema = z.object({
+const datosEntrega = z.object({
   claveOperacion: z.uuid(),
   pendienteId: z.int32().positive().optional(),
   pacienteRut: rutSchema("RUT del paciente"),
-  programaId: z.number().int().positive("Selecciona el programa."),
-  receta: z.object({
-    folio: z.string().trim().max(40).default(""),
-    medicoRut: rutSchema("RUT del médico"),
-    medicoNombre: nombre("del médico"),
-    fecha: z.iso.date("Ingresa la fecha de la receta."),
-  }),
   retira: z
     .object({
       rut: rutSchema("RUT de quien retira"),
@@ -58,6 +69,20 @@ export const dispensacionSchema = z.object({
     })
     .optional(),
   observaciones: z.string().trim().max(300).default(""),
+});
+
+const prescriptor = {
+  medicoRut: rutSchema("RUT del prescriptor"),
+  medicoNombre: nombre("del prescriptor"),
+};
+
+export const dispensacionSchema = datosEntrega.extend({
+  programaId: z.number().int().positive("Selecciona el programa."),
+  receta: z.object({
+    folio: z.string().trim().max(40).default(""),
+    ...prescriptor,
+    fecha: z.iso.date("Ingresa la fecha de la receta."),
+  }),
   items: z
     .array(
       z
@@ -87,6 +112,99 @@ export const dispensacionSchema = z.object({
     .max(30),
 });
 export type DispensacionInput = z.infer<typeof dispensacionSchema>;
+
+function sinMedicamentosRepetidos(items: { medicamentoId: number }[]) {
+  return new Set(items.map((item) => item.medicamentoId)).size === items.length;
+}
+
+export const recetaAsistencialSchema = z
+  .object({
+    pacienteRut: rutSchema("RUT del paciente"),
+    programaId: z.number().int().positive("Selecciona el programa."),
+    folio: z
+      .string()
+      .trim()
+      .min(1, "Ingresa el identificador de la receta.")
+      .max(40)
+      .toUpperCase(),
+    ...prescriptor,
+    tipo: z.enum(tiposRecetaAsistencial),
+    emitidaEn: z.iso.date("Ingresa la fecha de emisión."),
+    vigenteHasta: z.iso.date("Ingresa el último día de vigencia indicado."),
+    lineas: z
+      .array(
+        z.object({
+          medicamentoId: z.number().int().positive(),
+          prescrita: z
+            .number()
+            .int()
+            .positive("Ingresa la cantidad prescrita.")
+            .max(10_000),
+          indicacion: z
+            .string()
+            .trim()
+            .min(1, "Transcribe la indicación de cada medicamento.")
+            .max(300),
+        }),
+      )
+      .min(1, "Agrega al menos un medicamento.")
+      .max(30)
+      .refine(sinMedicamentosRepetidos, "Hay medicamentos repetidos."),
+  })
+  .refine((v) => v.vigenteHasta >= v.emitidaEn, {
+    path: ["vigenteHasta"],
+    message:
+      "El último día de vigencia debe ser igual o posterior a la emisión.",
+  });
+export type RecetaAsistencialInput = z.infer<typeof recetaAsistencialSchema>;
+
+export const solicitudDispensacionSchema = datosEntrega.extend({
+  recetaId: z.number().int().positive("Selecciona una receta."),
+  items: z
+    .array(
+      z
+        .object({
+          medicamentoId: z.number().int().positive(),
+          solicitada: z.number().int().positive().max(10_000),
+          cantidad: z.number().int().min(0).max(10_000),
+          motivo: z.enum(motivosPendienteAsistencial).optional(),
+          proximoPaso: z.string().trim().max(300).default(""),
+        })
+        .superRefine((v, ctx) => {
+          if (v.cantidad > v.solicitada)
+            ctx.addIssue({
+              code: "custom",
+              path: ["cantidad"],
+              message: "La entrega supera la cantidad solicitada.",
+            });
+          if (v.cantidad < v.solicitada && (!v.motivo || !v.proximoPaso))
+            ctx.addIssue({
+              code: "custom",
+              path: ["motivo"],
+              message:
+                "Indica el motivo y el próximo paso para cada pendiente.",
+            });
+        }),
+    )
+    .min(1, "Indica las unidades solicitadas de al menos un medicamento.")
+    .max(30)
+    .refine(sinMedicamentosRepetidos, "Hay medicamentos repetidos."),
+});
+export type SolicitudDispensacionInput = z.infer<
+  typeof solicitudDispensacionSchema
+>;
+
+export function problemaVigenciaAsistencial(
+  emitidaEn: string,
+  vigenteHasta: string,
+  hoy: string,
+) {
+  if (emitidaEn > hoy)
+    return "La emisión de la receta no puede ser posterior a hoy.";
+  if (vigenteHasta < hoy)
+    return "La receta está vencida. Revisa el pendiente con el referente.";
+  return null;
+}
 
 /** Problema de vigencia de la receta respecto de hoy (Chile), o null. */
 export function problemaRecetaAsistencial(fecha: string, hoy: string) {

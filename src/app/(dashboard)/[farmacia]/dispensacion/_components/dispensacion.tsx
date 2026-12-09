@@ -1,240 +1,125 @@
 "use client";
 
-import { CheckCircle2, Search, UserRound } from "lucide-react";
+import { Search, UserRound } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useId, useRef, useState } from "react";
+import { useState } from "react";
 import { LoadingPanel } from "@/components/section-loading";
 import type { FichaPaciente } from "@/lib/asistencial/dispensacion";
+import type { RecetaParaDispensar } from "@/lib/asistencial/recetas";
 import { formatRut } from "@/lib/user-input";
 import {
-  dispensacionSchema,
+  etiquetaMotivoPendiente,
+  etiquetaRecetaAsistencial,
   etiquetaTipoPrograma,
-  parentescos,
-  problemaRecetaAsistencial,
   textoPrevision,
-  VIGENCIA_RECETA_DIAS,
 } from "@/lib/validation/dispensacion";
 import { hoyChile } from "@/lib/validation/recetas";
 import styles from "./dispensacion.module.css";
+import { NuevaReceta } from "./nueva-receta";
+import { Pendientes } from "./pendientes";
+import { SolicitudReceta } from "./solicitud-receta";
 
-type Receta = {
-  folio: string;
-  medicoRut: string;
-  medicoNombre: string;
-  fecha: string;
-};
-type Retira = { rut: string; nombre: string; parentesco: string };
-type LineaReceta = { prescrita: string; indicacion: string };
-const lineaVacia: LineaReceta = { prescrita: "", indicacion: "" };
+async function consultar<T>(path: string, params: URLSearchParams): Promise<T> {
+  const response = await fetch(`/api/asistencial/${path}?${params}`, {
+    cache: "no-store",
+  });
+  const data = await response.json();
+  if (!response.ok)
+    throw new Error(data.error ?? "No se pudo cargar el registro.");
+  return data;
+}
 
 export function Dispensacion({
-  fichaInicial = null,
-  pendienteInicial,
+  fichaInicial,
+  recetasIniciales,
 }: {
-  fichaInicial?: FichaPaciente | null;
-  pendienteInicial?: number;
+  fichaInicial: FichaPaciente | null;
+  recetasIniciales: RecetaParaDispensar[];
 }) {
-  const id = useId();
-  const router = useRouter();
   const [rut, setRut] = useState(fichaInicial?.rut ?? "");
-  const [ficha, setFicha] = useState<FichaPaciente | null>(fichaInicial);
-  const [pendienteId, setPendienteId] = useState(pendienteInicial);
-  const pendiente = ficha?.pendientes.find((p) => p.id === pendienteId);
+  const [ficha, setFicha] = useState(fichaInicial);
+  const [recetas, setRecetas] = useState(recetasIniciales);
   const [programaId, setProgramaId] = useState(
-    pendiente?.programaId ??
-      fichaInicial?.programas.find((p) => p.vigente)?.id ??
-      0,
+    fichaInicial?.programas.find((p) => p.vigente)?.id ?? 0,
   );
-  const [cantidades, setCantidades] = useState<Record<number, string>>(() => {
-    const programa = fichaInicial?.programas.find(
-      (p) => p.id === pendiente?.programaId && p.vigente,
-    );
-    return Object.fromEntries(
-      programa?.medicamentos.map((m) => {
-        const saldo =
-          pendiente?.items.find((item) => item.medicamentoId === m.id)
-            ?.cantidad ?? 0;
-        const cantidad = Math.max(
-          0,
-          Math.min(saldo, m.stock, m.cuotaMensual - m.usadoMes),
-        );
-        return [m.id, cantidad ? String(cantidad) : ""];
-      }) ?? [],
-    );
-  });
-  const [receta, setReceta] = useState<Receta>(
-    pendiente?.receta ?? {
-      folio: "",
-      medicoRut: "",
-      medicoNombre: "",
-      fecha: hoyChile(),
-    },
-  );
-  const [tercero, setTercero] = useState(false);
-  const [retira, setRetira] = useState<Retira>({
-    rut: "",
-    nombre: "",
-    parentesco: "",
-  });
-  const [observaciones, setObservaciones] = useState("");
-  const [error, setError] = useState(
-    pendienteInicial && !pendiente ? "El pendiente ya no está disponible." : "",
-  );
+  const [seleccion, setSeleccion] = useState({ receta: 0, medicamento: 0 });
+  const [nueva, setNueva] = useState(false);
+  const [vista, setVista] = useState<"atencion" | "pendientes">("atencion");
+  const [buscando, setBuscando] = useState(false);
+  const [historialOcupado, setHistorialOcupado] = useState(false);
+  const [registrando, setRegistrando] = useState(false);
+  const [version, setVersion] = useState(0);
+  const [error, setError] = useState("");
   const [exito, setExito] = useState("");
-  const [comprobanteId, setComprobanteId] = useState<number | null>(null);
-  const [lineasReceta, setLineasReceta] = useState<Record<number, LineaReceta>>(
-    {},
-  );
-  const [operacion, setOperacion] = useState<"buscar" | "confirmar" | null>(
-    null,
-  );
-  const ocupado = operacion !== null;
-  const buscando = operacion === "buscar";
-  const [clave, setClave] = useState(() => crypto.randomUUID());
-  const ultimoEnvio = useRef<string | null>(null);
+  const programa = ficha?.programas.find((p) => p.id === programaId);
+  const receta = recetas.find((r) => r.id === seleccion.receta);
+  const ocupado = buscando || registrando || historialOcupado;
 
-  async function buscar(rutBuscado = rut) {
-    setOperacion("buscar");
+  async function buscar(rutPaciente: string, recetaId = 0, medicamentoId = 0) {
+    setBuscando(true);
     setError("");
+    setVista("atencion");
     try {
-      const r = await fetch(
-        `/api/asistencial/pacientes?rut=${encodeURIComponent(rutBuscado)}`,
-        { cache: "no-store" },
-      );
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error ?? "No se pudo buscar.");
-      const f = data as FichaPaciente;
-      setFicha(f);
+      const params = new URLSearchParams({ rut: rutPaciente });
+      const [paciente, registros] = await Promise.all([
+        consultar<FichaPaciente>("pacientes", params),
+        consultar<RecetaParaDispensar[]>("recetas", params),
+      ]);
+      if (recetaId && !registros.some((r) => r.id === recetaId)) {
+        params.set("id", String(recetaId));
+        registros.unshift(
+          ...(await consultar<RecetaParaDispensar[]>("recetas", params)),
+        );
+      }
+      const elegida = registros.find((r) => r.id === recetaId);
+      setFicha(paciente);
+      setRut(paciente.rut);
+      setRecetas(registros);
       setProgramaId(
-        (current) =>
-          f.programas.find((p) => p.id === current && p.vigente)?.id ??
-          f.programas.find((p) => p.vigente)?.id ??
+        elegida?.programaId ??
+          paciente.programas.find((p) => p.vigente)?.id ??
           0,
       );
-      setCantidades({});
-      setLineasReceta({});
-      setPendienteId(undefined);
-      setClave(crypto.randomUUID());
-      ultimoEnvio.current = null;
-    } catch (e) {
+      setSeleccion({ receta: elegida?.id ?? 0, medicamento: medicamentoId });
+      setVersion((n) => n + 1);
+      return true;
+    } catch (error) {
       setFicha(null);
-      setError(e instanceof Error ? e.message : "Error de conexión.");
+      setRecetas([]);
+      setError(
+        error instanceof Error ? error.message : "No se pudo cargar la ficha.",
+      );
+      return false;
     } finally {
-      setOperacion(null);
+      setBuscando(false);
     }
   }
 
-  const programa = ficha?.programas.find(
-    (p) => p.id === programaId && p.vigente,
-  );
-  const medicamentos = (programa?.medicamentos ?? []).filter(
-    (m) =>
-      !pendiente || pendiente.items.some((item) => item.medicamentoId === m.id),
-  );
-  const items = medicamentos
-    .map((m) => {
-      const cantidad = Number(cantidades[m.id] || 0);
-      return {
-        medicamentoId: m.id,
-        cantidad,
-        entregar: !pendiente && cantidad > m.stock ? m.stock : undefined,
-      };
-    })
-    .filter((i) => i.cantidad > 0);
-  const aEntregar = items.reduce((n, i) => n + (i.entregar ?? i.cantidad), 0);
-  const aPendiente = items.reduce((n, i) => n + i.cantidad, 0) - aEntregar;
-
-  async function confirmar() {
-    if (ocupado || !ficha || !programa) return;
+  async function cargarHistorial() {
+    if (!ficha?.historialAntes || ocupado) return;
+    setHistorialOcupado(true);
     setError("");
-    setExito("");
-    setComprobanteId(null);
-    if (
-      !pendiente &&
-      items.some(({ medicamentoId }) => !lineasReceta[medicamentoId]?.prescrita)
-    )
-      return setError(
-        "Completa la cantidad prescrita de cada medicamento solicitado.",
-      );
-    const parsed = dispensacionSchema.safeParse({
-      claveOperacion: clave,
-      pendienteId: pendiente?.id,
-      pacienteRut: ficha.rut,
-      programaId: programa.id,
-      receta,
-      retira: tercero ? retira : undefined,
-      observaciones,
-      items: pendiente
-        ? items
-        : items.map((item) => ({
-            ...item,
-            prescrita: Number(lineasReceta[item.medicamentoId].prescrita),
-            indicacion: lineasReceta[item.medicamentoId].indicacion,
-          })),
-    });
-    if (!parsed.success)
-      return setError(parsed.error.issues[0]?.message ?? "Revisa los datos.");
-    const body = JSON.stringify(parsed.data);
-    if (body !== ultimoEnvio.current) {
-      const problema = problemaRecetaAsistencial(receta.fecha, hoyChile());
-      if (problema) return setError(problema);
-      for (const m of programa.medicamentos) {
-        const c = Number(cantidades[m.id] || 0);
-        if (!c) continue;
-        if (c > m.cuotaMensual - m.usadoMes)
-          return setError(`${m.nombre}: supera la cuota restante del mes.`);
-        if (
-          pendiente &&
-          c >
-            Math.min(
-              m.stock,
-              pendiente.items.find((i) => i.medicamentoId === m.id)?.cantidad ??
-                0,
-            )
-        )
-          return setError(
-            `${m.nombre}: supera el saldo pendiente o el stock disponible.`,
-          );
-      }
-    }
-    ultimoEnvio.current = body;
-    setOperacion("confirmar");
     try {
-      const r = await fetch("/api/asistencial/dispensaciones", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body,
-      });
-      const data = await r.json().catch(() => ({}));
-      if (r.status < 500 && !r.ok) {
-        setError(data.error ?? "No se pudo registrar.");
-        return;
-      }
-      if (!r.ok || !Number.isSafeInteger(data.id))
-        throw new Error("No se pudo confirmar el resultado.");
-      setExito(
-        data.pendientes > 0
-          ? `Solicitud #${data.id}: ${data.entregadas} unidades entregadas y ${data.pendientes} pendientes por falta de stock.`
-          : `Entrega #${data.id}: ${data.entregadas} unidades registradas${pendiente ? ` para el pendiente #${pendiente.id}` : ""}.`,
+      const anterior = await consultar<FichaPaciente>(
+        "pacientes",
+        new URLSearchParams({
+          rut: ficha.rut,
+          antes: String(ficha.historialAntes),
+        }),
       );
-      setComprobanteId(data.id);
-      setTercero(false);
-      setRetira({ rut: "", nombre: "", parentesco: "" });
-      setObservaciones("");
-      setReceta({
-        folio: "",
-        medicoRut: "",
-        medicoNombre: "",
-        fecha: hoyChile(),
+      setFicha({
+        ...ficha,
+        historial: [...ficha.historial, ...anterior.historial],
+        historialAntes: anterior.historialAntes,
       });
-      router.push(`/asistencial/dispensacion/comprobante/${data.id}`);
-    } catch {
+    } catch (error) {
       setError(
-        "No se pudo confirmar el resultado. Reintenta con los mismos datos o consulta el historial del paciente.",
+        error instanceof Error
+          ? error.message
+          : "No se pudo cargar el historial.",
       );
     } finally {
-      setOperacion(null);
+      setHistorialOcupado(false);
     }
   }
 
@@ -244,550 +129,297 @@ export function Dispensacion({
         <div>
           <h1>Dispensación</h1>
           <span>
-            Entrega sin costo a pacientes inscritos en programas de salud, con
-            control de cuota mensual, receta y salida FEFO.
+            Registra recetas, entregas sin costo y solicitudes pendientes.
           </span>
           <nav className="pos-accesos" aria-label="Accesos de dispensación">
-            <Link href="/asistencial/dispensacion?vista=pendientes">
-              Pendientes de entrega
-            </Link>
             <Link href="/asistencial/pacientes">Pacientes</Link>
             <Link href="/asistencial/programas">Programas</Link>
             <Link href="/asistencial/remesas">Remesas CENABAST</Link>
+            <Link href="/asistencial/dispensacion?vista=pendientes">
+              Pendientes históricos
+            </Link>
           </nav>
         </div>
       </header>
-
-      <section className="pos-panel">
-        <form
-          className={styles.buscar}
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (rut && !ocupado) {
-              setExito("");
-              setComprobanteId(null);
-              void buscar();
-            }
+      <div className={styles.programas}>
+        <button
+          type="button"
+          disabled={ocupado}
+          aria-pressed={vista === "atencion"}
+          onClick={() => setVista("atencion")}
+        >
+          Atención
+        </button>
+        <button
+          type="button"
+          disabled={ocupado}
+          aria-pressed={vista === "pendientes"}
+          onClick={() => setVista("pendientes")}
+        >
+          Bandeja de pendientes
+        </button>
+      </div>
+      {vista === "pendientes" ? (
+        <Pendientes
+          onAbrir={(r, id, m) => {
+            setExito("");
+            void buscar(r, id, m);
           }}
-        >
-          <label htmlFor={`${id}-rut`}>
-            RUT del paciente
-            <input
-              id={`${id}-rut`}
-              value={rut}
-              placeholder="12.345.678-9"
-              autoFocus
-              onChange={(e) => setRut(formatRut(e.target.value))}
-            />
-          </label>
-          <button type="submit" disabled={!rut || ocupado}>
-            <Search aria-hidden size={16} /> {buscando ? "Buscando…" : "Buscar"}
-          </button>
-        </form>
-        {exito && (
-          <p className={styles.exito} role="status">
-            <CheckCircle2 aria-hidden size={18} /> {exito}
-          </p>
-        )}
-        {comprobanteId && (
-          <p>
-            <Link
-              className={styles.enlaceComprobante}
-              prefetch={false}
-              href={`/asistencial/dispensacion/comprobante/${comprobanteId}`}
-            >
-              Ver comprobante #{comprobanteId}
-            </Link>
-          </p>
-        )}
-        {error && (
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
-        )}
-      </section>
-
-      {buscando && (
-        <div
-          className={styles.columnas}
-          role="status"
-          aria-label="Cargando ficha del paciente"
-        >
-          <LoadingPanel title="Ficha del paciente" />
-          <LoadingPanel />
-        </div>
-      )}
-
-      {ficha && !buscando && ficha.pendientes.length > 0 && (
-        <section className="pos-panel">
-          <h2>Pendientes del paciente</h2>
-          <ul>
-            {ficha.pendientes.map((p) => (
-              <li key={p.id}>
-                #{p.id} · {p.programa}:{" "}
-                {p.items.map((i) => `${i.cantidad} × ${i.nombre}`).join(", ")}{" "}
-                {p.id === pendienteId ? (
-                  <strong>En atención</strong>
-                ) : problemaRecetaAsistencial(p.receta.fecha, hoyChile()) ? (
-                  <span>Receta requiere revisión</span>
-                ) : (
-                  <Link href={`/asistencial/dispensacion?pendiente=${p.id}`}>
-                    Retomar #{p.id}
-                  </Link>
-                )}
-              </li>
-            ))}
-          </ul>
-          {pendiente && (
-            <p className={styles.aviso}>
-              Estás atendiendo el pendiente #{pendiente.id}. Solo se descontará
-              lo que entregues ahora.{" "}
-              <Link href="/asistencial/dispensacion?vista=pendientes">
-                Volver a la bandeja
-              </Link>
-            </p>
-          )}
-        </section>
-      )}
-
-      {ficha && !buscando && (
-        <div className={styles.columnas}>
+        />
+      ) : (
+        <>
           <section className="pos-panel">
-            <div className={styles.paciente}>
-              <UserRound aria-hidden size={28} />
-              <div>
-                <h2>{ficha.nombre}</h2>
-                <small>
-                  {ficha.rut} ·{" "}
-                  <span
-                    className={styles.prevision}
-                    data-alerta={ficha.prevision !== "FONASA" || undefined}
-                  >
-                    {textoPrevision(ficha.prevision, ficha.tramoFonasa)}
-                  </span>
-                </small>
-              </div>
-            </div>
-            {ficha.prevision !== "FONASA" && (
-              <p className={styles.aviso} role="note">
-                {ficha.prevision
-                  ? "El paciente no es beneficiario Fonasa: confirma su derecho a retiro sin costo en la red pública (por ejemplo, programa GES)."
-                  : "Previsión sin registrar: actualízala en Pacientes antes de entregar."}
+            <form
+              className={styles.buscar}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (rut && !ocupado) {
+                  setExito("");
+                  void buscar(rut);
+                }
+              }}
+            >
+              <label>
+                RUT del paciente
+                <input
+                  value={rut}
+                  placeholder="12.345.678-9"
+                  onChange={(e) => setRut(formatRut(e.target.value))}
+                />
+              </label>
+              <button type="submit" disabled={!rut || ocupado}>
+                <Search aria-hidden size={16} />
+                {buscando ? "Buscando…" : "Buscar"}
+              </button>
+            </form>
+            {exito && (
+              <p className={styles.exito} role="status">
+                {exito}
               </p>
             )}
-            {ficha.programas.length ? (
-              <div
-                className={styles.programas}
-                role="radiogroup"
-                aria-label="Programa"
-              >
-                {ficha.programas.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={p.id === programaId}
-                    disabled={ocupado || !p.vigente || !!pendiente}
-                    onClick={() => {
-                      setProgramaId(p.id);
-                      setCantidades({});
-                      setLineasReceta({});
-                    }}
-                  >
-                    <b>{p.nombre}</b>
-                    <small>
-                      {etiquetaTipoPrograma[p.tipo]}
-                      {!p.vigente && " · Inscripción no vigente"}
-                    </small>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p className="pos-empty">
-                El paciente no está inscrito en programas.{" "}
-                <Link href="/asistencial/pacientes">Inscríbelo aquí</Link>.
+            {error && (
+              <p className={styles.error} role="alert">
+                {error}
               </p>
-            )}
-
-            {programa && (
-              <table className={styles.tabla}>
-                <thead>
-                  <tr>
-                    <th>Medicamento</th>
-                    <th className={styles.num}>Cuota mes</th>
-                    <th className={styles.num}>Entregado</th>
-                    <th className={styles.num}>Stock</th>
-                    {pendiente && <th className={styles.num}>Pendiente</th>}
-                    <th className={styles.num}>
-                      {pendiente ? "Entregar" : "Solicitado"}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {medicamentos.map((m) => {
-                    const restante = Math.max(0, m.cuotaMensual - m.usadoMes);
-                    const saldo =
-                      pendiente?.items.find((i) => i.medicamentoId === m.id)
-                        ?.cantidad ?? 0;
-                    const maximo = pendiente
-                      ? Math.min(restante, m.stock, saldo)
-                      : restante;
-                    return (
-                      <tr key={m.id}>
-                        <td>{m.nombre}</td>
-                        <td className={styles.num}>{m.cuotaMensual}</td>
-                        <td className={styles.num}>{m.usadoMes}</td>
-                        <td
-                          className={`${styles.num} ${m.stock < restante ? styles.alerta : ""}`}
-                        >
-                          {m.stock}
-                        </td>
-                        {pendiente && <td className={styles.num}>{saldo}</td>}
-                        <td className={styles.num}>
-                          <span className={styles.cantidad}>
-                            <input
-                              type="number"
-                              min={0}
-                              max={maximo}
-                              step={1}
-                              aria-label={`Cantidad de ${m.nombre}`}
-                              value={cantidades[m.id] ?? ""}
-                              placeholder="0"
-                              disabled={ocupado || !maximo}
-                              onChange={(e) =>
-                                setCantidades({
-                                  ...cantidades,
-                                  [m.id]: e.target.value,
-                                })
-                              }
-                            />
-                            <button
-                              type="button"
-                              disabled={ocupado || !maximo}
-                              onClick={() =>
-                                setCantidades({
-                                  ...cantidades,
-                                  [m.id]: String(maximo),
-                                })
-                              }
-                            >
-                              {pendiente ? "Máx." : "Cuota"}
-                            </button>
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
             )}
           </section>
-
-          <aside className="pos-panel">
-            <fieldset
-              className={styles.grupo}
-              disabled={ocupado || !!pendiente}
-            >
-              <legend>Receta</legend>
-              <label>
-                RUT médico
-                <input
-                  value={receta.medicoRut}
-                  placeholder="12.345.678-9"
-                  onChange={(e) =>
-                    setReceta({
-                      ...receta,
-                      medicoRut: formatRut(e.target.value),
-                    })
-                  }
-                />
-              </label>
-              <label>
-                Nombre médico
-                <input
-                  value={receta.medicoNombre}
-                  maxLength={120}
-                  onChange={(e) =>
-                    setReceta({ ...receta, medicoNombre: e.target.value })
-                  }
-                />
-              </label>
-              <label>
-                Fecha de la receta
-                <input
-                  type="date"
-                  value={receta.fecha}
-                  max={hoyChile()}
-                  onChange={(e) =>
-                    setReceta({ ...receta, fecha: e.target.value })
-                  }
-                />
-              </label>
-              <label>
-                Folio (opcional)
-                <input
-                  value={receta.folio}
-                  maxLength={40}
-                  onChange={(e) =>
-                    setReceta({ ...receta, folio: e.target.value })
-                  }
-                />
-              </label>
-              <small>
-                Límite del simulador: {VIGENCIA_RECETA_DIAS} días desde su
-                emisión.
-              </small>
-            </fieldset>
-
-            {items.length > 0 && (
-              <fieldset className={styles.grupo} disabled={ocupado}>
-                <legend>Receta por medicamento</legend>
-                {items.map((item) => {
-                  const linea = lineasReceta[item.medicamentoId] ?? lineaVacia;
-                  const original = pendiente?.items.find(
-                    (i) => i.medicamentoId === item.medicamentoId,
-                  );
-                  return (
-                    <div
-                      className={styles.lineaReceta}
-                      key={item.medicamentoId}
-                      role="group"
-                      aria-labelledby={`${id}-receta-linea-${item.medicamentoId}`}
-                    >
-                      <strong id={`${id}-receta-linea-${item.medicamentoId}`}>
-                        {
-                          medicamentos.find((m) => m.id === item.medicamentoId)
-                            ?.nombre
-                        }
-                      </strong>
-                      {pendiente ? (
-                        <p>
-                          Prescritas: {original?.prescrita ?? "Sin registro"}
-                          {original?.indicacion && (
-                            <span> · {original.indicacion}</span>
-                          )}
-                        </p>
-                      ) : (
-                        <>
-                          <label>
-                            Cantidad prescrita
-                            <input
-                              type="number"
-                              min={item.cantidad}
-                              max={100000}
-                              step={1}
-                              value={linea.prescrita}
-                              onChange={(event) =>
-                                setLineasReceta({
-                                  ...lineasReceta,
-                                  [item.medicamentoId]: {
-                                    ...linea,
-                                    prescrita: event.target.value,
-                                  },
-                                })
-                              }
-                            />
-                          </label>
-                          <label>
-                            Indicaciones de la receta (opcional)
-                            <textarea
-                              rows={2}
-                              maxLength={240}
-                              placeholder="Dosis, vía, frecuencia y duración según la receta"
-                              value={linea.indicacion}
-                              onChange={(event) =>
-                                setLineasReceta({
-                                  ...lineasReceta,
-                                  [item.medicamentoId]: {
-                                    ...linea,
-                                    indicacion: event.target.value,
-                                  },
-                                })
-                              }
-                            />
-                          </label>
-                        </>
-                      )}
-                      <small>
-                        {item.cantidad} solicitadas ·{" "}
-                        {item.entregar ?? item.cantidad} a entregar
-                      </small>
-                    </div>
-                  );
-                })}
-              </fieldset>
-            )}
-
-            <fieldset className={styles.grupo} disabled={ocupado}>
-              <legend>¿Quién retira?</legend>
-              <div className={styles.opciones}>
-                <label>
-                  <input
-                    type="radio"
-                    name={`${id}-retira`}
-                    checked={!tercero}
-                    onChange={() => setTercero(false)}
-                  />
-                  El titular
-                </label>
-                <label>
-                  <input
-                    type="radio"
-                    name={`${id}-retira`}
-                    checked={tercero}
-                    onChange={() => setTercero(true)}
-                  />
-                  Otra persona
-                </label>
-              </div>
-              {tercero && (
-                <>
-                  <label>
-                    RUT de quien retira
-                    <input
-                      value={retira.rut}
-                      placeholder="12.345.678-9"
-                      onChange={(e) =>
-                        setRetira({ ...retira, rut: formatRut(e.target.value) })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Nombre
-                    <input
-                      value={retira.nombre}
-                      maxLength={120}
-                      onChange={(e) =>
-                        setRetira({ ...retira, nombre: e.target.value })
-                      }
-                    />
-                  </label>
-                  <label>
-                    Parentesco
-                    <select
-                      value={retira.parentesco}
-                      onChange={(e) =>
-                        setRetira({ ...retira, parentesco: e.target.value })
-                      }
-                    >
-                      <option value="">Selecciona…</option>
-                      {parentescos.map((p) => (
-                        <option key={p}>{p}</option>
-                      ))}
-                    </select>
-                  </label>
-                </>
-              )}
-              <label>
-                Observaciones
-                <textarea
-                  rows={2}
-                  maxLength={300}
-                  value={observaciones}
-                  onChange={(e) => setObservaciones(e.target.value)}
-                />
-              </label>
-            </fieldset>
-
-            {aPendiente > 0 && (
-              <div className={styles.aviso}>
-                <strong>
-                  {aEntregar} para entregar · {aPendiente} pendientes por falta
-                  de stock
-                </strong>
-                <ul>
-                  {items
-                    .filter((i) => i.entregar !== undefined)
-                    .map((i) => (
-                      <li key={i.medicamentoId}>
-                        {
-                          medicamentos.find((m) => m.id === i.medicamentoId)
-                            ?.nombre
-                        }
-                        : {i.cantidad - (i.entregar ?? 0)} pendientes
-                      </li>
+          {buscando && <LoadingPanel title="Ficha del paciente" />}
+          {ficha && !buscando && (
+            <>
+              <section className="pos-panel">
+                <div className={styles.paciente}>
+                  <UserRound aria-hidden size={28} />
+                  <div>
+                    <h2>{ficha.nombre}</h2>
+                    <small>
+                      {ficha.rut} ·{" "}
+                      {textoPrevision(ficha.prevision, ficha.tramoFonasa)}
+                    </small>
+                  </div>
+                </div>
+                {ficha.prevision !== "FONASA" && (
+                  <p className={styles.aviso} role="note">
+                    {ficha.prevision
+                      ? "Confirma el derecho del paciente a retiro sin costo en su programa."
+                      : "Previsión sin registrar. Revisa los datos en Pacientes."}
+                  </p>
+                )}
+                {ficha.programas.length ? (
+                  <div
+                    className={styles.programas}
+                    role="radiogroup"
+                    aria-label="Programa"
+                  >
+                    {ficha.programas.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={p.id === programaId}
+                        disabled={ocupado}
+                        onClick={() => {
+                          setProgramaId(p.id);
+                          setSeleccion({ receta: 0, medicamento: 0 });
+                        }}
+                      >
+                        <b>{p.nombre}</b>
+                        <small>
+                          {etiquetaTipoPrograma[p.tipo]}
+                          {!p.vigente && " · Inscripción no vigente"}
+                        </small>
+                      </button>
                     ))}
-                </ul>
-              </div>
-            )}
-            <button
-              type="button"
-              className="pos-charge"
-              disabled={
-                ocupado ||
-                !programa ||
-                !items.length ||
-                (!!pendiente &&
-                  !!problemaRecetaAsistencial(receta.fecha, hoyChile()))
-              }
-              onClick={confirmar}
-            >
-              {aPendiente
-                ? aEntregar
-                  ? "Registrar entrega parcial"
-                  : "Registrar sin entrega"
-                : `Registrar entrega · ${aEntregar} unidades`}
-            </button>
-            <p className="pos-footnote">
-              Sin costo para el paciente. Se descuentan primero los lotes más
-              próximos a vencer.
-            </p>
-          </aside>
-        </div>
-      )}
-
-      {ficha && !buscando && ficha.historial.length > 0 && (
-        <section className="pos-panel">
-          <div className="pos-title">
-            <h2>Últimas dispensaciones</h2>
-          </div>
-          <table className={styles.tabla}>
-            <thead>
-              <tr>
-                <th>N°</th>
-                <th>Fecha</th>
-                <th>Programa</th>
-                <th>Retiró</th>
-                <th>Medicamentos</th>
-                <th>Documento</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ficha.historial.map((h) => (
-                <tr key={h.id}>
-                  <td>{h.id}</td>
-                  <td>{h.fecha}</td>
-                  <td>{h.programa}</td>
-                  <td>{h.retira}</td>
-                  <td>
-                    {h.sinEntrega
-                      ? "Sin entrega por falta de stock"
-                      : h.detalle}
-                    {h.quedaronPendientes > 0 && (
-                      <small>
-                        {" "}
-                        · {h.quedaronPendientes} quedaron pendientes
-                      </small>
-                    )}
-                    {h.pendienteId && (
-                      <small> · Pendiente #{h.pendienteId}</small>
-                    )}
-                  </td>
-                  <td>
-                    <Link
-                      className={styles.enlaceComprobante}
-                      prefetch={false}
-                      href={`/asistencial/dispensacion/comprobante/${h.id}`}
-                      aria-label={`Ver comprobante #${h.id}`}
+                  </div>
+                ) : (
+                  <p>
+                    El paciente no está inscrito en programas.{" "}
+                    <Link href="/asistencial/pacientes">Abrir Pacientes</Link>
+                  </p>
+                )}
+                {programa && (
+                  <div className={styles.buscar}>
+                    <label>
+                      Receta
+                      <select
+                        value={receta?.id ?? 0}
+                        disabled={ocupado}
+                        onChange={(e) =>
+                          setSeleccion({
+                            receta: Number(e.target.value),
+                            medicamento: 0,
+                          })
+                        }
+                      >
+                        <option value={0}>Selecciona una receta</option>
+                        {recetas
+                          .filter((r) => r.programaId === programa.id)
+                          .map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.folio} · {etiquetaRecetaAsistencial[r.tipo]} ·{" "}
+                              {r.vigenteHasta < hoyChile()
+                                ? "Vencida"
+                                : `Hasta ${r.vigenteHasta}`}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={
+                        !programa.vigente ||
+                        !programa.medicamentos.length ||
+                        ocupado
+                      }
+                      onClick={() => setNueva(true)}
                     >
-                      {h.sinEntrega ? "Ver constancia" : "Ver comprobante"}
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
+                      Registrar receta
+                    </button>
+                  </div>
+                )}
+              </section>
+              {programa && receta && (
+                <SolicitudReceta
+                  key={`${receta.id}-${version}-${seleccion.medicamento}`}
+                  ficha={ficha}
+                  programa={programa}
+                  receta={receta}
+                  enfocar={seleccion.medicamento}
+                  onBusy={setRegistrando}
+                  onSaved={async (id, unidades) => {
+                    setExito(
+                      unidades
+                        ? `Entrega #${id} registrada. Unidades entregadas: ${unidades}.`
+                        : `Solicitud #${id} registrada sin entrega.`,
+                    );
+                    await buscar(ficha.rut, receta.id);
+                  }}
+                />
+              )}
+              {programa && nueva && (
+                <NuevaReceta
+                  ficha={ficha}
+                  programa={programa}
+                  onClose={() => setNueva(false)}
+                  onSaved={async (id) => {
+                    setNueva(false);
+                    setExito(
+                      "Receta registrada. Ahora puedes ingresar las unidades solicitadas.",
+                    );
+                    await buscar(ficha.rut, id);
+                  }}
+                />
+              )}
+              {ficha.historial.length > 0 && (
+                <section className="pos-panel">
+                  <h2>Historial de entregas y solicitudes</h2>
+                  <div className={styles.desplazable}>
+                    <table className={styles.tabla}>
+                      <thead>
+                        <tr>
+                          <th>Número y fecha</th>
+                          <th>Programa y receta</th>
+                          <th>Retiró</th>
+                          <th>Medicamentos</th>
+                          <th>Comprobante</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {ficha.historial.map((h) => (
+                          <tr key={h.id}>
+                            <td>
+                              #{h.id} · {h.fecha}
+                              <br />
+                              <small>
+                                {h.entregada
+                                  ? "Entrega"
+                                  : "Solicitud sin entrega"}
+                              </small>
+                            </td>
+                            <td>
+                              {h.programa}
+                              <br />
+                              <small>
+                                {h.receta.folio || "Sin folio registrado"} ·{" "}
+                                {h.receta.fecha}
+                                <br />
+                                {h.receta.prescriptor}
+                              </small>
+                            </td>
+                            <td>{h.retira}</td>
+                            <td>
+                              {h.detalle || "Sin unidades entregadas"}
+                              {h.solicitudes.map((s) => (
+                                <div key={s.id}>
+                                  <small>
+                                    {s.nombre} · solicitadas {s.solicitada} ·
+                                    pendiente al registrar {s.pendiente}
+                                    {s.prescrita !== null &&
+                                      ` · prescritas ${s.prescrita}`}
+                                    {s.disponible !== null &&
+                                      ` · stock apto ${s.disponible}`}
+                                    {s.saldo !== null && ` · saldo ${s.saldo}`}
+                                    {s.indicacion && ` · ${s.indicacion}`}
+                                    {s.motivo &&
+                                      ` · ${etiquetaMotivoPendiente[s.motivo]}`}
+                                    {s.proximoPaso && ` · ${s.proximoPaso}`}
+                                  </small>
+                                </div>
+                              ))}
+                            </td>
+                            <td>
+                              {h.entregada ? (
+                                <Link
+                                  prefetch={false}
+                                  href={`/asistencial/dispensacion/comprobante/${h.id}`}
+                                >
+                                  Ver comprobante #{h.id}
+                                </Link>
+                              ) : (
+                                "—"
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {ficha.historialAntes && (
+                    <button
+                      type="button"
+                      className="pos-act"
+                      disabled={ocupado}
+                      onClick={cargarHistorial}
+                    >
+                      {historialOcupado
+                        ? "Cargando…"
+                        : "Ver registros anteriores"}
+                    </button>
+                  )}
+                </section>
+              )}
+            </>
+          )}
+        </>
       )}
     </section>
   );
