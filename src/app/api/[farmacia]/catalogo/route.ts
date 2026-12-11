@@ -21,6 +21,7 @@ export const GET = pharmacyRoute(async (_request, pharmacy, db) => {
       include: {
         categoria: true,
         lotes: {
+          where: { retiro: null },
           include: { stocks: true },
           orderBy: { fechaVencimiento: "asc" },
         },

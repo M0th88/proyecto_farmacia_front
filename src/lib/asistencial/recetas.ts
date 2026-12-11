@@ -140,7 +140,16 @@ export async function recetasPaciente(rut: string, id?: number) {
     where: { paciente: { rut }, ...(id && { id }) },
     include: {
       lineas: {
-        include: { medicamento: { select: { nombre: true } } },
+        include: {
+          medicamento: {
+            select: { nombre: true, condicionVenta: true, controlLegal: true },
+          },
+          revisiones: {
+            orderBy: { id: "desc" },
+            take: 1,
+            select: { documento: true, clase: true },
+          },
+        },
         orderBy: { medicamentoId: "asc" },
       },
     },
@@ -159,6 +168,13 @@ export async function recetasPaciente(rut: string, id?: number) {
     lineas: r.lineas.map((l) => ({
       medicamentoId: l.medicamentoId,
       medicamento: l.medicamento.nombre,
+      condicionVenta: l.medicamento.condicionVenta,
+      controlLegal: l.medicamento.controlLegal,
+      revisada: l.revisiones.some(
+        (r) =>
+          r.documento === l.medicamento.condicionVenta &&
+          r.clase === l.medicamento.controlLegal,
+      ),
       prescrita: l.prescrita,
       entregada: l.entregada,
       saldo: l.prescrita - l.entregada,
@@ -264,6 +280,7 @@ async function recuperarSolicitud(
 export async function registrarSolicitud(
   input: SolicitudDispensacionInput,
   usuarioId: number,
+  puedeControlar = false,
 ) {
   const items = [...input.items].sort(porMedicamento);
   const huella = createHash("sha256")
@@ -381,7 +398,16 @@ export async function registrarSolicitud(
             items,
           },
           usuarioId,
-          { tx, receta: { id: receta.id, huella, solicitudes, stock } },
+          {
+            tx,
+            receta: {
+              id: receta.id,
+              controlada: puedeControlar && input.controlada === true,
+              huella,
+              solicitudes,
+              stock,
+            },
+          },
         );
       },
       { isolationLevel: "Serializable" },

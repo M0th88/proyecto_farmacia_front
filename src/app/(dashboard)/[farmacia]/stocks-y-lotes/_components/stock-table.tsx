@@ -33,7 +33,9 @@ function EstadoStock({ row }: { row: StockRow }) {
   const asistencial = usePharmacy() === "asistencial";
   const dias = row.diasParaVencer;
   const vencido =
-    row.estado === "Vencido" || (!asistencial && dias !== null && dias <= 1);
+    row.estado === "Vencido" ||
+    row.estado === "Retirado del mercado" ||
+    (!asistencial && dias !== null && dias <= 1);
   const advertencia =
     dias !== null && dias <= (asistencial ? DIAS_PROXIMO_VENCIMIENTO : 7);
   const clase = vencido

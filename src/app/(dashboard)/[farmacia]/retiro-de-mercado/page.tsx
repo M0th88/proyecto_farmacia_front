@@ -5,18 +5,23 @@ import {
   resolvePharmacy,
 } from "@/lib/auth/pharmacy-scope";
 import { prismaPrivada as db } from "@/lib/db/prisma-privada";
+import { canOperate } from "@/lib/fefo";
 import { alertasRetiro } from "@/lib/private/abastecimiento";
-import { EmptyPrivateSection } from "../_components/empty-private-section";
+import { RetiroAsistencial } from "./_components/retiro-asistencial";
 import { RetiroMercado } from "./_components/retiro-mercado";
 
 export const instant = false;
 
 export default async function RetiroDeMercadoPage({ params }: PharmacyParams) {
   const pharmacy = await resolvePharmacy(params);
-  await requirePharmacySection(pharmacy, "/retiro-de-mercado");
-  if (pharmacy !== "privada")
-    return <EmptyPrivateSection params={params} title="Retiro de Mercado" />;
+  const user = await requirePharmacySection(pharmacy, "/retiro-de-mercado");
   await connection();
+  if (pharmacy === "asistencial")
+    return (
+      <RetiroAsistencial
+        puedeRegistrar={canOperate(user, "inventario_liberar")}
+      />
+    );
   const [alertas, productos] = await Promise.all([
     alertasRetiro(),
     db.medicamento.findMany({

@@ -321,14 +321,14 @@ export const ayudaModulos = {
       "Mantén las fichas del catálogo que utilizan el inventario, las compras y el POS.",
     pasos: [
       "Busca productos por nombre, código, categoría o principio activo y ordena la tabla desde las cabeceras.",
-      "Crea o edita la ficha con su identificación, concentración, forma farmacéutica, condición de venta y precio, según tus permisos.",
+      "Crea o edita la ficha. Consulta el ISP para completar el registro sanitario, la condición de venta, la presentación y la conservación.",
       "Consulta el detalle desde las acciones de la fila y utiliza el acceso a etiquetas para preparar su rotulación.",
     ],
     detalles: [
       {
         titulo: "Condición de venta",
         texto:
-          "Indica si el producto requiere receta u otro control. El POS utiliza esta información para determinar las revisiones necesarias.",
+          "Selecciona la condición de venta aprobada para la presentación. Registra el control legal, cuando corresponda, desde Libro de Controlados.",
       },
       {
         titulo: "Precio y stock",

@@ -59,7 +59,6 @@ export default async function InventarioHistoricoPage({
     { tipo, busqueda, dias },
     pharmacy === "privada" ? branchScope(user) : undefined,
   );
-  const privada = pharmacy === "privada";
   const href = (cambios: Record<string, string | undefined>) => {
     const q = new URLSearchParams();
     const v = {
@@ -176,9 +175,9 @@ export default async function InventarioHistoricoPage({
                   <th>Movimiento</th>
                   <th>Producto · lote</th>
                   <th className={styles.num}>Unidades</th>
-                  {privada && <th>Ubicación</th>}
+                  <th>Ubicación</th>
                   <th>Motivo</th>
-                  {privada && <th>Responsable</th>}
+                  <th>Responsable</th>
                 </tr>
               </thead>
               <tbody>
@@ -195,7 +194,17 @@ export default async function InventarioHistoricoPage({
                       </td>
                       <td>
                         <b>{m.producto}</b>
-                        <small>Lote {m.lote}</small>
+                        <small>
+                          {m.loteId ? (
+                            <Link
+                              href={`/asistencial/inventario-historico/lotes/${m.loteId}`}
+                            >
+                              Lote {m.lote}
+                            </Link>
+                          ) : (
+                            <>Lote {m.lote}</>
+                          )}
+                        </small>
                       </td>
                       <td
                         className={`${styles.num} ${styles.cantidad}`}
@@ -208,9 +217,9 @@ export default async function InventarioHistoricoPage({
                             : ""}
                         {miles(m.cantidad)}
                       </td>
-                      {privada && <td>{m.ubicacion ?? "—"}</td>}
+                      <td>{m.ubicacion ?? "—"}</td>
                       <td className={styles.motivo}>{m.motivo || "—"}</td>
-                      {privada && <td>{m.usuario ?? "Sistema"}</td>}
+                      <td>{m.usuario ?? "—"}</td>
                     </tr>
                   );
                 })}

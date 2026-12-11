@@ -1,7 +1,9 @@
 import "server-only";
 import type { Prisma } from "@/generated/asistencial/client";
 import type { Prisma as Privada } from "@/generated/privada/client";
+import { revisionesParaSalida } from "@/lib/asistencial/controlados";
 import { DispensacionError, dispensar } from "@/lib/asistencial/dispensacion";
+import { ErrorTrazabilidad } from "@/lib/asistencial/operaciones-inventario";
 import { registrarEvento } from "@/lib/auditoria/eventos";
 import type { Pharmacy } from "@/lib/auth/pharmacies";
 import type { getPharmacyUser } from "@/lib/auth/session";
@@ -50,12 +52,12 @@ async function buscarLotes(
             select: { id: true, cantidad: true, cantidadBloqueada: true },
           })
         : await tx.stock.findFirst({
-            where: base,
+            where: { ...base, lote: { ...base.lote, retiro: null } },
             select: { id: true, cantidad: true, cantidadBloqueada: true },
           });
     if (!stock || stock.cantidad - stock.cantidadBloqueada < linea.cantidad)
       throw new ErrorContingencia(
-        `Falta stock disponible para el medicamento #${linea.medicamentoId} en el lote indicado.`,
+        `Falta stock disponible para el medicamento #${linea.medicamentoId} en el lote indicado. Revisa si está retirado o en cuarentena.`,
       );
     lotes.push({
       medicamentoId: linea.medicamentoId,
@@ -191,6 +193,11 @@ export async function conciliar(
             "La entrega corresponde a otro período de cuota. Requiere revisión del historial.",
           );
         const lotes = previa ? [] : await buscarLotes(tx, farmacia, op);
+        if (!previa && farmacia === "asistencial")
+          await revisionesParaSalida(
+            tx,
+            op.lotes.map((l) => l.medicamentoId),
+          );
         if (!aplicar)
           return resultado(
             "POR_CONCILIAR",
@@ -266,6 +273,7 @@ export async function conciliar(
       (error.constructor === Error ||
         error instanceof ErrorContingencia ||
         error instanceof DispensacionError ||
+        error instanceof ErrorTrazabilidad ||
         error instanceof BranchAccessError ||
         error instanceof RecetaError ||
         error instanceof LibroError)

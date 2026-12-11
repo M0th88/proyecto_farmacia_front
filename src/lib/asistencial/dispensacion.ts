@@ -14,6 +14,8 @@ import {
   type RemesaInput,
 } from "@/lib/validation/dispensacion";
 import { hoyChile } from "@/lib/validation/recetas";
+import { revisionesParaSalida } from "./controlados";
+import { registrarMovimientoAsistencial } from "./movimientos";
 
 type Tx = Prisma.TransactionClient;
 export class DispensacionError extends Error {}
@@ -43,6 +45,7 @@ export async function stockDisponible(
       lote: {
         medicamentoId: { in: medicamentoIds },
         medicamento: { activo: true },
+        retiro: null,
         fechaVencimiento: { gte: diaDb(hoy) },
       },
       cantidad: { gt: 0 },
@@ -66,9 +69,14 @@ async function usadoEnMes(tx: Tx, pacienteId: number, hoy: string) {
     where: {
       dispensacion: { pacienteId, creadaEn: { gte: inicioMesChile(hoy) } },
     },
-    _sum: { cantidad: true },
+    _sum: { cantidad: true, cantidadCorregida: true },
   });
-  return new Map(filas.map((f) => [f.medicamentoId, f._sum.cantidad ?? 0]));
+  return new Map(
+    filas.map((f) => [
+      f.medicamentoId,
+      (f._sum.cantidad ?? 0) - (f._sum.cantidadCorregida ?? 0),
+    ]),
+  );
 }
 
 const detallePendiente = {
@@ -333,7 +341,7 @@ export async function fichaPaciente(
       detalle: d.detalles
         .map(
           (x) =>
-            `${x.cantidad} × ${x.medicamento.nombre} · lote ${x.lote.numeroLote} · vence ${fechaVencimientoAsistencial(x.lote.fechaVencimiento)}`,
+            `${x.cantidad} × ${x.medicamento.nombre} · lote ${x.lote.numeroLote} · vence ${fechaVencimientoAsistencial(x.lote.fechaVencimiento)}${x.cantidadCorregida ? ` · ${x.cantidadCorregida} corregidas` : ""}`,
         )
         .join(", "),
     })),
@@ -477,6 +485,7 @@ export function registrarDispensacion(
     lotes?: { stockId: number; cantidad: number }[];
     receta?: {
       id: number;
+      controlada: boolean;
       huella: string;
       solicitudes: Prisma.DispensacionSolicitudUncheckedCreateWithoutDispensacionInput[];
       stock: Awaited<ReturnType<typeof stockDisponible>>;
@@ -616,6 +625,17 @@ export function registrarDispensacion(
         );
     }
 
+    const revisiones = await revisionesParaSalida(
+      tx,
+      input.items.filter((i) => i.cantidad > 0).map((i) => i.medicamentoId),
+      opciones?.receta
+        ? {
+            recetaId: opciones.receta.id,
+            controlada: opciones.receta.controlada,
+          }
+        : undefined,
+    );
+
     const stock =
       opciones?.receta?.stock ??
       (await stockDisponible(
@@ -700,6 +720,7 @@ export function registrarDispensacion(
           lote: {
             medicamentoId: d.medicamentoId,
             medicamento: { activo: true },
+            retiro: null,
             fechaVencimiento: d.fechaVencimiento,
           },
         },
@@ -743,7 +764,12 @@ export function registrarDispensacion(
       }
     }
     const dispensacion = await tx.dispensacion.create({
-      select: { id: true },
+      select: {
+        id: true,
+        detalles: {
+          select: { id: true, cantidad: true, loteId: true, ubicacionId: true },
+        },
+      },
       data: {
         claveOperacion: input.claveOperacion,
         pacienteId: paciente.id,
@@ -767,18 +793,21 @@ export function registrarDispensacion(
             loteId: d.loteId,
             ubicacionId: d.ubicacionId,
             cantidad: d.cantidad,
+            revisionControlId: revisiones.get(d.medicamentoId),
           })),
         },
       },
     });
-    if (detalles.length)
-      await tx.movimientoStock.createMany({
-        data: detalles.map((d) => ({
-          tipo: "SALIDA" as const,
-          cantidad: d.cantidad,
-          loteId: d.loteId,
-          motivo: `Dispensación #${dispensacion.id} · ${inscripcion.programa.nombre}`,
-        })),
+    for (const d of dispensacion.detalles)
+      await registrarMovimientoAsistencial(tx, {
+        tipo: "SALIDA",
+        origen: opciones?.lotes ? "CONTINGENCIA" : "DISPENSACION",
+        usuarioId,
+        ubicacionId: d.ubicacionId,
+        dispensacionDetalleId: d.id,
+        cantidad: d.cantidad,
+        loteId: d.loteId,
+        motivo: `Dispensación #${dispensacion.id} · ${inscripcion.programa.nombre}`,
       });
     await registrarEvento(tx, "asistencial", usuarioId, {
       accion: "DECIDIR",
@@ -844,6 +873,7 @@ export async function recibirRemesa(input: RemesaInput, usuarioId: number) {
             fechaVencimiento: vencimiento,
           },
           update: {},
+          include: { retiro: { select: { id: true } } },
         });
         if (
           fechaVencimientoAsistencial(lote.fechaVencimiento) !==
@@ -851,6 +881,10 @@ export async function recibirRemesa(input: RemesaInput, usuarioId: number) {
         )
           throw new DispensacionError(
             `El lote ${item.numeroLote} ya existe con otro vencimiento.`,
+          );
+        if (lote.retiro)
+          throw new DispensacionError(
+            `El lote ${item.numeroLote} está retirado del mercado.`,
           );
         const producto = await tx.medicamento.findUnique({
           where: { id: item.medicamentoId },
@@ -883,7 +917,7 @@ export async function recibirRemesa(input: RemesaInput, usuarioId: number) {
           )
         )
           enCuarentena += item.cantidad;
-        await tx.remesaDetalle.create({
+        const detalle = await tx.remesaDetalle.create({
           data: {
             remesaId: remesa.id,
             loteId: lote.id,
@@ -891,13 +925,15 @@ export async function recibirRemesa(input: RemesaInput, usuarioId: number) {
             cantidad: item.cantidad,
           },
         });
-        await tx.movimientoStock.create({
-          data: {
-            tipo: "ENTRADA",
-            cantidad: item.cantidad,
-            loteId: lote.id,
-            motivo: `Remesa ${input.proveedor} guía ${input.guia}`,
-          },
+        await registrarMovimientoAsistencial(tx, {
+          tipo: "ENTRADA",
+          origen: "REMESA",
+          usuarioId,
+          remesaDetalleId: detalle.id,
+          ubicacionId: item.ubicacionId,
+          cantidad: item.cantidad,
+          loteId: lote.id,
+          motivo: `Remesa ${input.proveedor} guía ${input.guia}`,
         });
       }
       return { ...remesa, enCuarentena };

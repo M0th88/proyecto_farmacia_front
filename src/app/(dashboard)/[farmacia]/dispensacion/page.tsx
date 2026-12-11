@@ -166,6 +166,7 @@ export default async function DispensacionPage({
       key={ficha?.rut}
       fichaInicial={ficha}
       recetasIniciales={recetas}
+      puedeControlar={canOperate(user, "controlados_firmar")}
     />
   );
 }

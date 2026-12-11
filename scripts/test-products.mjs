@@ -237,8 +237,9 @@ const rich = productProfileSchema.parse({
     ...emptyChileFields,
     registroIsp: "F-TEST",
     laboratorioTitular: "Laboratorio",
-    viaAdministracion: "Oral",
+    viaAdministracion: "Vía de referencia consignada por el importador",
     observaciones: "Ficha",
+    presentacionEnvase: "Caja con 30 comprimidos en blíster",
   },
 });
 await service.createProduct(rich);
@@ -247,7 +248,14 @@ assert.equal(state.products[1].precioVenta, "2500.50");
 assert.equal(state.products[1].categoriaId, 1);
 assert.equal(state.products[1].principioActivo, "Ácido fólico");
 assert.equal(state.fichas[0].registroIsp, "F-TEST");
-assert.equal(state.fichas[0].viaAdministracion, "Oral");
+assert.equal(
+  state.fichas[0].viaAdministracion,
+  rich.fichaChile.viaAdministracion,
+);
+assert.equal(
+  state.fichas[0].presentacionEnvase,
+  rich.fichaChile.presentacionEnvase,
+);
 assert.equal(state.fichas[0].estadoIsp, null);
 await service.createProduct({
   ...profile,
@@ -392,11 +400,23 @@ const detail = await route.GET(request("GET", undefined, "?id=2"));
 assert.equal(detail.status, 200);
 const productDetail = await detail.json();
 assert.equal(productDetail.profile.fichaChile.registroIsp, "F-TEST");
+assert.equal(productDetail.otros, false);
+assert.equal(
+  productDetail.profile.fichaChile.presentacionEnvase,
+  rich.fichaChile.presentacionEnvase,
+);
+assert.equal(
+  productDetail.profile.fichaChile.viaAdministracion,
+  rich.fichaChile.viaAdministracion,
+);
+const importedFicha = { ...productDetail.profile.fichaChile };
+delete importedFicha.presentacionEnvase;
 assert.equal(
   (
     await route.PATCH(
       request("PATCH", {
         ...productDetail.profile,
+        fichaChile: importedFicha,
         id: 2,
         nombre: "Editado",
         activo: false,
@@ -411,6 +431,28 @@ assert.equal(
   state.fichas.find((item) => item.medicamentoId === 2).registroIsp,
   "F-TEST",
 );
+assert.equal(
+  state.fichas.find((item) => item.medicamentoId === 2).presentacionEnvase,
+  rich.fichaChile.presentacionEnvase,
+);
+
+const otherResponse = await route.POST(
+  request(
+    "POST",
+    {
+      ...profile,
+      nombre: "Otro producto",
+      condicionVenta: "VENTA_DIRECTA",
+    },
+    "?otros=1",
+  ),
+);
+assert.equal(otherResponse.status, 201);
+const { id: otherId } = await otherResponse.json();
+const otherDetail = await route.GET(
+  request("GET", undefined, `?id=${otherId}`),
+);
+assert.equal((await otherDetail.json()).otros, true);
 user = {
   id: 5,
   email: "admin@example.test",

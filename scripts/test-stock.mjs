@@ -217,6 +217,7 @@ const deps = {
   "@/lib/db/prisma-privada": { prismaPrivada: db },
 };
 const service = load("../src/lib/private/add-stock.ts", {
+  "@/lib/asistencial/movimientos": {},
   ...deps,
   "@/generated/privada/client": {
     Prisma: { TransactionIsolationLevel: { Serializable: "Serializable" } },

@@ -46,7 +46,18 @@ export async function stockSnapshot(db?: PharmacyDb, sucursalId?: number) {
     },
   } as const;
   const products = db
-    ? await db.medicamento.findMany(query)
+    ? await db.medicamento.findMany({
+        ...query,
+        include: {
+          lotes: {
+            ...query.include.lotes,
+            include: {
+              ...query.include.lotes.include,
+              retiro: { select: { id: true } },
+            },
+          },
+        },
+      })
     : sucursalId === undefined
       ? await prismaPrivada.medicamento.findMany(query)
       : await prismaPrivada.medicamento.findMany({
@@ -77,7 +88,10 @@ export async function stockSnapshot(db?: PharmacyDb, sucursalId?: number) {
   const rows: StockRow[] = [];
   for (const product of products) {
     const available = product.lotes
-      .filter((lot) => !vencido(lot.fechaVencimiento))
+      .filter(
+        (lot) =>
+          !("retiro" in lot && lot.retiro) && !vencido(lot.fechaVencimiento),
+      )
       .reduce(
         (sum, lot) =>
           sum +
@@ -134,13 +148,16 @@ export async function stockSnapshot(db?: PharmacyDb, sucursalId?: number) {
           ? fechaVencimientoAsistencial(lot.fechaVencimiento)
           : lot.fechaVencimiento.toISOString(),
         diasParaVencer: days,
-        estado: expired
-          ? ("Vencido" as const)
-          : days === 0
-            ? ("Vence hoy" as const)
-            : days === 1
-              ? ("Vence en 1 día" as const)
-              : (`Vence en ${days} días` as const),
+        estado:
+          "retiro" in lot && lot.retiro
+            ? ("Retirado del mercado" as const)
+            : expired
+              ? ("Vencido" as const)
+              : days === 0
+                ? ("Vence hoy" as const)
+                : days === 1
+                  ? ("Vence en 1 día" as const)
+                  : (`Vence en ${days} días` as const),
       };
       if (!lot.stocks.length)
         rows.push({

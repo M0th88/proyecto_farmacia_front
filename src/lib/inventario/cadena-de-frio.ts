@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@/generated/asistencial/client";
 import type { Prisma as PrismaPrivada } from "@/generated/privada/client";
+import { registrarMovimientoAsistencial } from "@/lib/asistencial/movimientos";
 import { registrarEvento } from "@/lib/auditoria/eventos";
 import type { Pharmacy } from "@/lib/auth/pharmacies";
 import type { PharmacyDb } from "@/lib/db/pharmacy-db";
@@ -18,6 +19,7 @@ import {
   type RangoFrio,
   rangoDelProducto,
 } from "@/lib/types/cadena-de-frio";
+import { esFiscalizado } from "@/lib/types/controlados";
 
 export class CadenaFrioError extends Error {}
 
@@ -325,6 +327,7 @@ async function resolver(
   input: Extract<ComandoFrio, { accion: "DECISION" }>,
   usuarioId: number,
   farmacia: Pharmacy,
+  puedeControlar: boolean,
   scope?: number,
 ) {
   const incidente = await tx.incidenteFrio.findUnique({
@@ -439,6 +442,27 @@ async function resolver(
     throw new CadenaFrioError("Otro usuario resolvió el incidente.");
   for (const caso of incidente.cuarentenas) {
     const vence = caso.stock.lote.fechaVencimiento;
+    if (farmacia === "asistencial") {
+      if (
+        !baja &&
+        (await tx.retiroAsistencial.findUnique({
+          where: { loteId: caso.stock.loteId },
+        }))
+      )
+        throw new CadenaFrioError(
+          "El lote tiene una alerta de retiro vigente.",
+        );
+      if (baja && !puedeControlar) {
+        const med = await tx.medicamento.findUnique({
+          where: { id: caso.stock.lote.medicamentoId },
+          select: { controlLegal: true },
+        });
+        if (med && esFiscalizado(med.controlLegal))
+          throw new CadenaFrioError(
+            "La baja requiere autorización de controlados.",
+          );
+      }
+    }
     if (
       !baja &&
       (farmacia === "asistencial"
@@ -455,7 +479,10 @@ async function resolver(
         cantidad: { gte: caso.cantidad },
         ...(!baja &&
           farmacia === "asistencial" && {
-            lote: { fechaVencimiento: { gte: diaDb(stockDate(new Date())) } },
+            lote: {
+              fechaVencimiento: { gte: diaDb(stockDate(new Date())) },
+              retiro: null,
+            },
           }),
       },
       data: {
@@ -493,7 +520,13 @@ async function resolver(
         },
         { referencia: input.respaldo },
       );
-    else await tx.movimientoStock.create({ data: movimiento });
+    else
+      await registrarMovimientoAsistencial(tx, {
+        ...movimiento,
+        usuarioId,
+        ubicacionId: caso.stock.ubicacionId,
+        origen: "CADENA_FRIO",
+      });
   }
   return { id: decision.id };
 }
@@ -504,6 +537,7 @@ export function ejecutarCadenaFrio(
   scope: number | undefined,
   usuarioId: number,
   input: ComandoFrio,
+  puedeControlar = false,
 ) {
   return db.$transaction(async (tx) => {
     if (input.accion === "EQUIPO") {
@@ -551,6 +585,6 @@ export function ejecutarCadenaFrio(
       return guardarProducto(tx, input, usuarioId);
     if (input.accion === "LECTURA")
       return guardarLectura(tx, input, usuarioId, scope);
-    return resolver(tx, input, usuarioId, farmacia, scope);
+    return resolver(tx, input, usuarioId, farmacia, puedeControlar, scope);
   }, serializable);
 }

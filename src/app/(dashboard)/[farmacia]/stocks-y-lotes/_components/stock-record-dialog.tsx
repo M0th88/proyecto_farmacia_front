@@ -2,6 +2,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -108,6 +109,13 @@ export function StockRecordDialog({
               Estado: row.estado,
             }}
           />
+          {pharmacy === "asistencial" && row.loteId !== null && (
+            <Link
+              href={`/asistencial/inventario-historico/lotes/${row.loteId}`}
+            >
+              Ver trazabilidad del lote
+            </Link>
+          )}
           <Button variant="outline" onClick={onClose}>
             Cerrar
           </Button>

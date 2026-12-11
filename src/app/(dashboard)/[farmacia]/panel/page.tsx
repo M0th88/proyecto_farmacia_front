@@ -44,7 +44,7 @@ async function PanelContent({ params }: PharmacyParams) {
     db && canSeeDispensations
       ? db.dispensacionDetalle.aggregate({
           where: { dispensacion: where },
-          _sum: { cantidad: true },
+          _sum: { cantidad: true, cantidadCorregida: true },
         })
       : null,
   ]);
@@ -53,7 +53,14 @@ async function PanelContent({ params }: PharmacyParams) {
       data={data}
       access={access}
       dispensaciones={
-        count === null ? null : { count, units: units?._sum.cantidad ?? 0 }
+        count === null
+          ? null
+          : {
+              count,
+              units:
+                (units?._sum.cantidad ?? 0) -
+                (units?._sum.cantidadCorregida ?? 0),
+            }
       }
       canOpenCatalog={roleHasPermission(user.rol, "catalogo")}
     />

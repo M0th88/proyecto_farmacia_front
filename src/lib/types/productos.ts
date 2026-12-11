@@ -22,14 +22,14 @@ export const chileFields = [
   { name: "subgrupoFarmacologico", label: "Subgrupo farmacológico" },
   { name: "mecanismoResumido", label: "Mecanismo resumido" },
   { name: "atcArchivo", label: "ATC del archivo" },
-  { name: "productoIspEjemplo", label: "Producto registrado en ISP" },
+  { name: "productoIspEjemplo", label: "Nombre registrado en el ISP" },
   { name: "nombreFantasia", label: "Nombre de fantasía" },
-  { name: "laboratorioTitular", label: "Laboratorio titular" },
-  { name: "registroIsp", label: "Registro ISP" },
-  { name: "estadoIsp", label: "Estado ISP" },
-  { name: "fuenteIsp", label: "Fuente ISP" },
+  { name: "laboratorioTitular", label: "Titular del registro" },
+  { name: "registroIsp", label: "N.º de registro sanitario ISP" },
+  { name: "estadoIsp", label: "Estado del registro ISP" },
+  { name: "fuenteIsp", label: "Fuente de la ficha ISP" },
   { name: "observaciones", label: "Observaciones" },
-  { name: "condicionVentaIsp", label: "Condición de venta ISP" },
+  { name: "condicionVentaIsp", label: "Condición de venta de referencia" },
   { name: "concentracionEjemplo", label: "Concentración de referencia" },
   {
     name: "formaFarmaceuticaEjemplo",
@@ -38,13 +38,16 @@ export const chileFields = [
   { name: "viaAdministracion", label: "Vía de administración" },
   { name: "tipoAlmacenamiento", label: "Tipo de almacenamiento" },
   { name: "condicionAlmacenamiento", label: "Condición de almacenamiento" },
+  { name: "presentacionEnvase", label: "Presentación y contenido del envase" },
 ] as const;
-type ChileField = (typeof chileFields)[number]["name"];
-const fichaSchema = z.object(
-  Object.fromEntries(
-    chileFields.map((field) => [field.name, z.string().trim().max(2000)]),
-  ) as Record<ChileField, z.ZodString>,
-);
+export type ChileField = (typeof chileFields)[number]["name"];
+const fichaSchema = z
+  .object(
+    Object.fromEntries(
+      chileFields.map((field) => [field.name, z.string().trim().max(2000)]),
+    ) as Record<ChileField, z.ZodString>,
+  )
+  .extend({ presentacionEnvase: z.string().trim().max(2000).optional() });
 export const emptyChileFields = Object.fromEntries(
   chileFields.map((field) => [field.name, ""]),
 ) as Record<ChileField, string>;
@@ -89,6 +92,7 @@ export const productProfileSchema = z
 export type ProductProfile = z.infer<typeof productProfileSchema>;
 export type ProductDetail = {
   id: number;
+  otros: boolean;
   profile: ProductProfile;
   creadoEn: string;
   actualizadoEn: string;

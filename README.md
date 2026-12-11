@@ -312,7 +312,7 @@ Clasifica la condición de venta de los medicamentos `SIN_CLASIFICAR` según la 
 
 ## Farmacia Asistencial (CESFAM)
 
-La farmacia asistencial no vende: **entrega sin costo** a pacientes inscritos en programas de salud. El menú de Asistencial muestra el grupo **Dispensación CESFAM**; Recetas, Libro de Controlados y Convenios quedan solo en Privada.
+La farmacia asistencial registra **entregas sin costo** a pacientes inscritos en programas de salud. Su menú muestra **Dispensación CESFAM** y su propio **Libro de Controlados**. Las recetas asistenciales se gestionan dentro de **Dispensación**.
 
 El acceso **Dispensación** del navbar abre `/asistencial/dispensacion`. Las rutas anteriores `/asistencial/punto-de-venta` y `/asistencial/pos` redirigen a esa página. El Panel muestra las dispensaciones y unidades entregadas de los últimos 14 días para quienes tienen permiso de dispensación o indicadores.
 
@@ -342,6 +342,17 @@ La ficha y la confirmación usan el mismo saldo apto: medicamentos activos, lote
 Una remesa rechaza guías repetidas, lotes con fecha de vencimiento anterior al día de recepción y lotes existentes con otro vencimiento. Remesas, Stocks y Lotes, Dispensación, Cuarentena, alertas y reportes usan el mismo día de rótulo. El lote vence al comenzar el día siguiente en `America/Santiago`.
 
 La migración `202612080001_vencimiento_por_dia` convierte los vencimientos asistenciales en fechas de calendario. Conserva el día UTC de Remesas y el día chileno de las entradas y ajustes históricos de Stocks y Lotes. En un despliegue, aplica `npm run prisma:deploy:asistencial` antes de habilitar la nueva versión.
+
+### Trazabilidad, retiros y controlados en Asistencial
+
+Desde **Stocks y Lotes → Ver detalle → Ver trazabilidad del lote** se llega a las guías, las ubicaciones y los movimientos. La consulta de pacientes y entregas requiere los permisos de inventario, liberación y dispensación. Los movimientos nuevos guardan el actor, la ubicación de origen o destino y una copia del rótulo. El historial conserva los datos que ya estaban registrados y el rótulo queda protegido cuando el lote tiene movimientos o documentos asociados.
+
+- En **Entregas afectadas**, un usuario autorizado puede registrar una corrección por las unidades recuperadas físicamente. El sistema guarda el motivo, conserva la cantidad original y compensa el saldo de la receta, el consumo mensual y el inventario en una transacción. Selecciona reingreso tras comprobar aptitud o cuarentena sanitaria. Los lotes vencidos, retirados o refrigerados requieren cuarentena en este flujo.
+- En **Existencias por ubicación**, un usuario autorizado puede trasladar unidades aptas de lotes que se conservan a temperatura ambiente. El movimiento conserva la ubicación de origen y la de destino.
+- En **Retiro de Mercado**, registra la referencia y el motivo para el lote exacto. El bloqueo se aplica a todas las ubicaciones y a los nuevos retiros desde Dispensación y Contingencia. **Ver trazabilidad** permite consultar las entregas afectadas con los permisos correspondientes. [Alertas y listado de retiros del ISP](https://www.ispch.cl/pregunta-frecuente/p-299/)
+- En **Libro de Controlados**, el perfil autorizado registra la clasificación y su fuente. Para entregar un controlado, registra primero la revisión del documento institucional desde la receta y confirma con **Registrar por el flujo autorizado de controlados**. El Libro de Controlados de la simulación muestra la salida vinculada a esa revisión, los movimientos y el saldo físico por presentación. [Referencia técnica sobre recetas cheque institucionales de MINSAL](https://www.minsal.cl/wp-content/uploads/2026/11/NGT_161-2016-ultima.pdf#page=4)
+
+La migración `202612090001_trazabilidad_y_control` agrega los vínculos para movimientos, retiros y correcciones. La condición de venta sin clasificar y las recetas retenidas o cheque pendientes de clasificación requieren revisión antes de una entrega.
 
 APIs: `GET|POST /api/asistencial/pacientes`, `POST /api/asistencial/pacientes/inscripciones`, `GET|POST /api/asistencial/recetas`, `POST /api/asistencial/dispensaciones`, `POST /api/asistencial/remesas`. La ficha de dispensación muestra la previsión del paciente y el tramo Fonasa cuando corresponde.
 

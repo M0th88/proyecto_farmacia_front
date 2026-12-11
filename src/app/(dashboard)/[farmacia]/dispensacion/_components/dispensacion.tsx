@@ -3,9 +3,11 @@
 import { Search, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { FormularioTrazabilidadAsistencial } from "@/components/formulario-trazabilidad-asistencial";
 import { LoadingPanel } from "@/components/section-loading";
 import type { FichaPaciente } from "@/lib/asistencial/dispensacion";
 import type { RecetaParaDispensar } from "@/lib/asistencial/recetas";
+import { esFiscalizado } from "@/lib/types/controlados";
 import { formatRut } from "@/lib/user-input";
 import {
   etiquetaMotivoPendiente,
@@ -32,9 +34,11 @@ async function consultar<T>(path: string, params: URLSearchParams): Promise<T> {
 export function Dispensacion({
   fichaInicial,
   recetasIniciales,
+  puedeControlar,
 }: {
   fichaInicial: FichaPaciente | null;
   recetasIniciales: RecetaParaDispensar[];
+  puedeControlar: boolean;
 }) {
   const [rut, setRut] = useState(fichaInicial?.rut ?? "");
   const [ficha, setFicha] = useState(fichaInicial);
@@ -297,12 +301,55 @@ export function Dispensacion({
                   </div>
                 )}
               </section>
+              {puedeControlar &&
+                programa?.vigente &&
+                receta &&
+                receta.vigenteHasta >= hoyChile() &&
+                receta.lineas.some((l) => esFiscalizado(l.controlLegal)) && (
+                  <section className="pos-panel">
+                    <h2>Revisión de documento institucional</h2>
+                    {receta.lineas
+                      .filter((l) => esFiscalizado(l.controlLegal))
+                      .map((l) =>
+                        l.revisada ? (
+                          <p key={l.medicamentoId}>
+                            {l.medicamento} · Revisión registrada
+                          </p>
+                        ) : (
+                          ["RECETA_CHEQUE", "RECETA_RETENIDA"].includes(
+                            l.condicionVenta,
+                          ) && (
+                            <FormularioTrazabilidadAsistencial
+                              key={l.medicamentoId}
+                              titulo={`Revisar ${l.medicamento} · ${l.condicionVenta === "RECETA_CHEQUE" ? "Receta cheque" : "Receta retenida"}`}
+                              accion="REVISAR"
+                              datos={{
+                                recetaId: receta.id,
+                                medicamentoId: l.medicamentoId,
+                                documento: l.condicionVenta,
+                              }}
+                              campos={[
+                                {
+                                  nombre: "referencia",
+                                  etiqueta:
+                                    "Referencia del original institucional verificado",
+                                  max: 120,
+                                },
+                              ]}
+                              onSaved={() => buscar(ficha.rut, receta.id)}
+                            />
+                          )
+                        ),
+                      )}
+                  </section>
+                )}
               {programa && receta && (
                 <SolicitudReceta
                   key={`${receta.id}-${version}-${seleccion.medicamento}`}
                   ficha={ficha}
                   programa={programa}
                   receta={receta}
+                  puedeControlar={puedeControlar}
                   enfocar={seleccion.medicamento}
                   onBusy={setRegistrando}
                   onSaved={async (id, unidades) => {

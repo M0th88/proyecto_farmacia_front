@@ -1,7 +1,37 @@
+.productModal {
+  width: min(740px, calc(100vw - 32px));
+}
+.section,
 .details {
-  padding: 12px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 14px;
   border: 1px solid #d8d8d8;
-  border-radius: 6px;
+  border-radius: 8px;
+}
+.section legend {
+  padding-inline: 6px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.sectionHint {
+  margin: 0 0 12px;
+  color: #4c637e;
+  font-size: var(--text-sm);
+}
+.sectionHint a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.fullWidth {
+  grid-column: 1 / -1;
+}
+.customLabel {
+  font-size: var(--text-xs);
+}
+.section textarea,
+.details textarea {
+  resize: vertical;
 }
 .details summary {
   cursor: pointer;

@@ -1,5 +1,6 @@
 import "server-only";
 import { Prisma } from "@/generated/privada/client";
+import { registrarMovimientoAsistencial } from "@/lib/asistencial/movimientos";
 import type { PharmacyDb } from "@/lib/db/pharmacy-db";
 import { prismaPrivada } from "@/lib/db/prisma-privada";
 import type { StockEntry } from "@/lib/types/stock-y-lotes";
@@ -77,6 +78,11 @@ export async function addStock(
         );
       if (vencido(lot.fechaVencimiento))
         throw new Error("No se puede añadir stock a un lote vencido.");
+      if (
+        asistencial &&
+        (await tx.retiroAsistencial.findUnique({ where: { loteId: lot.id } }))
+      )
+        throw new Error("No se puede añadir stock a un lote retirado.");
       if (!lot.fechaFabricacion) {
         await tx.lote.update({
           where: { id: lot.id },
@@ -96,14 +102,20 @@ export async function addStock(
         },
         update: { cantidad: { increment: input.cantidad } },
       });
-      await tx.movimientoStock.create({
-        data: {
-          tipo: "ENTRADA",
-          cantidad: input.cantidad,
-          loteId: lot.id,
-          motivo: `Entrada por usuario #${userId} · ${location.nombre}${input.motivo ? ` · ${input.motivo}` : ""}`,
-        },
-      });
+      const movimiento = {
+        tipo: "ENTRADA" as const,
+        cantidad: input.cantidad,
+        loteId: lot.id,
+        motivo: `Entrada por usuario #${userId} · ${location.nombre}${input.motivo ? ` · ${input.motivo}` : ""}`,
+      };
+      if (asistencial)
+        await registrarMovimientoAsistencial(tx, {
+          ...movimiento,
+          origen: "AJUSTE",
+          usuarioId: userId,
+          ubicacionId: location.id,
+        });
+      else await tx.movimientoStock.create({ data: movimiento });
       return { id: stock.id, cantidad: stock.cantidad };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },

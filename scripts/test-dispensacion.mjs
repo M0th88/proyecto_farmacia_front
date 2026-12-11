@@ -250,6 +250,8 @@ for (const [vence, antes, despues] of [
   };
   const { fichaPaciente } = load("../src/lib/asistencial/dispensacion.ts", {
     "server-only": {},
+    "./controlados": {},
+    "./movimientos": {},
     "@/lib/auditoria/eventos": {},
     "@/generated/asistencial/client": { Prisma: {} },
     "@/lib/db/prisma-asistencial": { prismaAsistencial: db },

@@ -4,7 +4,9 @@ import {
   dispensar,
   recuperarEntregaHistorica,
 } from "@/lib/asistencial/dispensacion";
+import { ErrorTrazabilidad } from "@/lib/asistencial/operaciones-inventario";
 import { registrarSolicitud } from "@/lib/asistencial/recetas";
+import { canOperate } from "@/lib/fefo";
 import {
   dispensacionSchema,
   solicitudDispensacionSchema,
@@ -34,13 +36,23 @@ export async function POST(request: Request) {
     }
     const parsed = solicitudDispensacionSchema.safeParse(body);
     if (!parsed.success) return datosInvalidos(parsed.error.issues);
-    const d = await registrarSolicitud(parsed.data, auth.user.id);
+    const puedeControlar = canOperate(auth.user, "controlados_firmar");
+    if (parsed.data.controlada && !puedeControlar)
+      return Response.json(
+        { error: "Tu rol no puede registrar entregas controladas." },
+        { status: 403 },
+      );
+    const d = await registrarSolicitud(
+      parsed.data,
+      auth.user.id,
+      puedeControlar,
+    );
     return Response.json(
       { id: d.id },
       { status: 201, headers: { "Cache-Control": "no-store" } },
     );
   } catch (e) {
-    if (e instanceof DispensacionError)
+    if (e instanceof DispensacionError || e instanceof ErrorTrazabilidad)
       return Response.json({ error: e.message }, { status: 409 });
     if (
       e instanceof Prisma.PrismaClientKnownRequestError &&
