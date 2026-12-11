@@ -20,7 +20,7 @@ const tag = `APS-TEST-${randomUUID()}`;
 const password = randomUUID();
 const loteIds = [];
 const medicamentoIds = [];
-let pacienteId, programaId, ubicacionId, rolId, remesaId;
+let pacienteId, programaId, ubicacionId, destinoId, rolId, remesaId;
 const hoy = new Intl.DateTimeFormat("en-CA", {
   timeZone: "America/Santiago",
 }).format(new Date());
@@ -64,10 +64,10 @@ async function operador(n) {
   return response.headers.getSetCookie()[0].split(";")[0];
 }
 
-async function medicamento(activo) {
+async function medicamento(activo, condicion = "RECETA_SIMPLE") {
   const medicamentoId = await id(
-    'INSERT INTO "Medicamento" (nombre, activo, "actualizadoEn") VALUES ($1, $2, NOW()) RETURNING id',
-    [tag, activo],
+    'INSERT INTO "Medicamento" (nombre, activo, "condicionVenta", "actualizadoEn") VALUES ($1, $2, $3, NOW()) RETURNING id',
+    [tag, activo, condicion],
   );
   medicamentoIds.push(medicamentoId);
   await query(
@@ -112,7 +112,7 @@ await db.connect();
 try {
   rolId = await id(
     'INSERT INTO "Rol" (nombre, permisos) VALUES ($1, $2) RETURNING id',
-    [tag, ["pos", "inventario", "inventario_liberar"]],
+    [tag, ["pos", "inventario", "inventario_liberar", "contingencia"]],
   );
   const primero = await operador(1);
   const segundo = await operador(2);
@@ -434,7 +434,7 @@ try {
     30,
   );
 
-  await lote(sinStock, dia(1), 20);
+  const loteCorregido = await lote(sinStock, dia(1), 20);
   const parcial = await entregar(segundo, {
     ...solicitud,
     claveOperacion: randomUUID(),
@@ -487,6 +487,232 @@ try {
   assert.ok(resuelto.resueltoEn);
   assert.match(resuelto.resueltoPor, /^APS-TEST-/);
 
+  const traza = (input) =>
+    inventarioAsistencial(primero, "trazabilidad", "POST", input);
+  const enlaceRemesa = await query(
+    'SELECT m.origen, m."ubicacionId", m."usuarioId", m."numeroLoteRotulo", m."vencimientoRotulo"::text AS vence, r.guia FROM "MovimientoStock" m JOIN "RemesaDetalle" d ON d.id=m."remesaDetalleId" JOIN "Remesa" r ON r.id=d."remesaId" WHERE m."loteId"=$1',
+    [venceHoy],
+  );
+  assert.equal(enlaceRemesa.rows[0].guia, tag.slice(-36));
+  assert.equal(enlaceRemesa.rows[0].origen, "REMESA");
+  assert.equal(enlaceRemesa.rows[0].ubicacionId, ubicacionId);
+  assert.equal(enlaceRemesa.rows[0].numeroLoteRotulo, tag);
+  assert.equal(enlaceRemesa.rows[0].vence, hoy);
+  assert.ok(enlaceRemesa.rows[0].usuarioId);
+  await assert.rejects(
+    query('UPDATE "Lote" SET "fechaVencimiento"=$1 WHERE id=$2', [
+      dia(9),
+      venceHoy,
+    ]),
+    { code: "23514" },
+  );
+  const detalleId = await id(
+    'SELECT id FROM "DispensacionDetalle" WHERE "dispensacionId"=$1 AND "loteId"=$2',
+    [parcial.body.id, loteCorregido],
+  );
+  const correccion = {
+    accion: "CORREGIR",
+    detalleId,
+    cantidad: 2,
+    destino: "REINGRESO",
+    motivo: "Devolución física verificada",
+    claveOperacion: randomUUID(),
+  };
+  const vuelta = await traza(correccion);
+  assert.equal(vuelta.status, 201, JSON.stringify(vuelta.body));
+  assert.deepEqual(await traza(correccion), vuelta);
+  const inmovilizacion = await traza({
+    ...correccion,
+    cantidad: 3,
+    destino: "CUARENTENA",
+    claveOperacion: randomUUID(),
+  });
+  assert.equal(inmovilizacion.status, 201, JSON.stringify(inmovilizacion.body));
+  assert.deepEqual(
+    (
+      await query(
+        'SELECT cantidad,"cantidadCorregida" FROM "DispensacionDetalle" WHERE id=$1',
+        [detalleId],
+      )
+    ).rows[0],
+    {
+      cantidad: 20,
+      cantidadCorregida: 5,
+    },
+  );
+  const recetaCorregida = await inventarioAsistencial(
+    primero,
+    `recetas?rut=${encodeURIComponent(pacienteRut)}&id=${recetaPendiente}`,
+  );
+  assert.equal(recetaCorregida.body[0].lineas[0].saldo, 5);
+  const saldoCorregido = (
+    await query(
+      'SELECT id,cantidad,"cantidadBloqueada" FROM "Stock" WHERE "loteId"=$1',
+      [loteCorregido],
+    )
+  ).rows[0];
+  assert.equal(saldoCorregido.cantidad, 5);
+  assert.equal(saldoCorregido.cantidadBloqueada, 3);
+  assert.equal(
+    (
+      await query(
+        'SELECT count(*)::int AS n FROM "MovimientoStock" WHERE "dispensacionDetalleId"=$1 AND "correccionId" IS NOT NULL',
+        [detalleId],
+      )
+    ).rows[0].n,
+    2,
+  );
+  destinoId = await id(
+    "INSERT INTO \"UbicacionInventario\" (nombre,tipo) VALUES ($1,'BODEGA') RETURNING id",
+    [tag + "-destino"],
+  );
+  const traslado = await traza({
+    accion: "TRASLADAR",
+    stockId: saldoCorregido.id,
+    destinoId,
+    cantidad: 1,
+    motivo: "Traslado de prueba",
+    claveOperacion: randomUUID(),
+  });
+  assert.equal(traslado.status, 201, JSON.stringify(traslado.body));
+  assert.equal(
+    (
+      await query('SELECT "destinoId" FROM "MovimientoStock" WHERE id=$1', [
+        traslado.body.id,
+      ])
+    ).rows[0].destinoId,
+    destinoId,
+  );
+  const retiro = await traza({
+    accion: "RETIRAR",
+    loteId: loteCorregido,
+    referencia: "ALERTA-SIM",
+    motivo: "Retiro de prueba",
+  });
+  assert.equal(retiro.status, 201, JSON.stringify(retiro.body));
+  const fichaRetiro = await inventarioAsistencial(
+    primero,
+    `pacientes?rut=${encodeURIComponent(pacienteRut)}`,
+  );
+  assert.ok(
+    fichaRetiro.body.programas[0].medicamentos
+      .find((m) => m.id === sinStock)
+      .lotes.every((l) => l.id !== loteCorregido),
+  );
+  const queda = (
+    await query('SELECT "numeroLote" AS numero FROM "Lote" WHERE id=$1', [
+      loteCorregido,
+    ])
+  ).rows[0].numero;
+  const plantilla = await fetchLocal("/api/asistencial/contingencia", {
+    headers: { cookie: primero },
+  });
+  assert.equal(plantilla.status, 200);
+  const texto =
+    (await plantilla.text()) +
+    [
+      "RETIRO-TEST",
+      new Date(Date.now() - 1000).toISOString(),
+      sinStock,
+      destinoId,
+      queda,
+      1,
+      "",
+      pacienteRut,
+      programaId,
+      hoy,
+      "CONT-TEST",
+      "12.345.678-5",
+      "Prescriptor de prueba",
+      "",
+      "",
+      "",
+    ].join(";");
+  const planilla = await inventarioAsistencial(
+    primero,
+    "contingencia",
+    "POST",
+    { texto },
+  );
+  assert.equal(planilla.status, 200, JSON.stringify(planilla.body));
+  assert.equal(planilla.body[0].estado, "REVISAR");
+  assert.match(planilla.body[0].mensaje, /retirado/);
+  await query(
+    'UPDATE "Stock" SET "cantidadBloqueada"=cantidad WHERE "loteId" IN (SELECT id FROM "Lote" WHERE "medicamentoId"=$1 AND id<>$2)',
+    [sinStock, loteCorregido],
+  );
+  const entregaRetirada = await entregar(primero, completar(2));
+  assert.equal(entregaRetirada.status, 409);
+  assert.match(entregaRetirada.body.error, /Stock insuficiente/);
+  assert.equal(
+    (await traza({ ...correccion, cantidad: 1, claveOperacion: randomUUID() }))
+      .status,
+    409,
+  );
+
+  const controlado = await medicamento(true, "RECETA_CHEQUE");
+  const loteControlado = await lote(controlado, dia(1), 3);
+  const recetaControlada = await registrarReceta(controlado, 3, "CTRL");
+  const operacionControlada = {
+    recetaId: recetaControlada,
+    pacienteRut,
+    claveOperacion: randomUUID(),
+    items: [{ medicamentoId: controlado, solicitada: 1, cantidad: 1 }],
+  };
+  const clasificar = {
+    accion: "CLASIFICAR",
+    medicamentoId: controlado,
+    clase: "ESTUPEFACIENTE",
+    referencia: "Clasificación simulada",
+  };
+  assert.equal((await entregar(primero, operacionControlada)).status, 409);
+  assert.equal((await traza(clasificar)).status, 403);
+  await query(
+    'UPDATE "Rol" SET permisos=array_append(permisos,$1) WHERE id=$2',
+    ["controlados_firmar", rolId],
+  );
+  assert.equal((await traza(clasificar)).status, 201);
+  assert.equal(
+    (await entregar(primero, { ...operacionControlada, controlada: true }))
+      .status,
+    409,
+  );
+  const revision = await traza({
+    accion: "REVISAR",
+    recetaId: recetaControlada,
+    medicamentoId: controlado,
+    documento: "RECETA_CHEQUE",
+    referencia: "CHEQUE-SIM",
+  });
+  assert.equal(revision.status, 201, JSON.stringify(revision.body));
+  assert.equal((await entregar(primero, operacionControlada)).status, 409);
+  assert.equal(
+    (await entregar(primero, { ...operacionControlada, controlada: true }))
+      .status,
+    201,
+  );
+  assert.deepEqual(
+    (
+      await query(
+        'SELECT m."controlLegal", d."revisionControlId" FROM "MovimientoStock" m JOIN "DispensacionDetalle" d ON d.id=m."dispensacionDetalleId" WHERE m."loteId"=$1',
+        [loteControlado],
+      )
+    ).rows,
+    [{ controlLegal: "ESTUPEFACIENTE", revisionControlId: revision.body.id }],
+  );
+  for (const [ruta, esperado] of [
+    [`inventario-historico/lotes/${venceHoy}`, /Remesas de origen/],
+    [`inventario-historico/lotes/${loteCorregido}`, /Entregas afectadas/],
+    ["retiro-de-mercado", /ALERTA-SIM/],
+    ["libro-controlados", /CHEQUE-SIM/],
+  ]) {
+    const pagina = await fetchLocal(`/asistencial/${ruta}`, {
+      headers: { cookie: primero },
+    });
+    assert.equal(pagina.status, 200);
+    assert.match(await pagina.text(), esperado);
+  }
+
   const antigua = await id(
     'INSERT INTO "Dispensacion" ("claveOperacion", "pacienteId", "programaId", "folioReceta", "medicoRut", "medicoNombre", "fechaReceta") VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
     [
@@ -521,10 +747,22 @@ try {
   assert.match(html, /Bandeja de pendientes/);
   assert.match(html, /FOLIO-HISTORICO/);
   console.log(
-    "Dispensación: FEFO, receta 30→20→10, falta total, cuota, reposición, concurrencia e historial verificados.",
+    "Asistencial: FEFO, saldos, correcciones, traslado, retiro en dos ubicaciones, contingencia y salida controlada verificados.",
   );
 } finally {
   try {
+    await query(
+      'DELETE FROM "MovimientoStock" WHERE "loteId" = ANY($1::int[])',
+      [loteIds],
+    );
+    await query(
+      'DELETE FROM "CorreccionDispensacion" WHERE "detalleId" IN (SELECT id FROM "DispensacionDetalle" WHERE "loteId" = ANY($1::int[]))',
+      [loteIds],
+    );
+    await query(
+      'DELETE FROM "RetiroAsistencial" WHERE "loteId" = ANY($1::int[])',
+      [loteIds],
+    );
     if (remesaId) {
       await query('DELETE FROM "RemesaDetalle" WHERE "remesaId" = $1', [
         remesaId,
@@ -535,6 +773,10 @@ try {
       await query('DELETE FROM "Dispensacion" WHERE "pacienteId" = $1', [
         pacienteId,
       ]);
+      await query(
+        'DELETE FROM "RevisionControlAsistencial" WHERE "recetaId" IN (SELECT id FROM "RecetaAsistencial" WHERE "pacienteId"=$1)',
+        [pacienteId],
+      );
       await query('DELETE FROM "RecetaAsistencial" WHERE "pacienteId" = $1', [
         pacienteId,
       ]);
@@ -542,10 +784,6 @@ try {
     }
     if (programaId)
       await query('DELETE FROM "ProgramaSalud" WHERE id = $1', [programaId]);
-    await query(
-      'DELETE FROM "MovimientoStock" WHERE "loteId" = ANY($1::int[])',
-      [loteIds],
-    );
     await query(
       'DELETE FROM "CasoCuarentena" WHERE "stockId" IN (SELECT id FROM "Stock" WHERE "loteId" = ANY($1::int[]))',
       [loteIds],
@@ -561,6 +799,8 @@ try {
       await query('DELETE FROM "UbicacionInventario" WHERE id = $1', [
         ubicacionId,
       ]);
+    if (destinoId)
+      await query('DELETE FROM "UbicacionInventario" WHERE id=$1', [destinoId]);
     if (rolId) {
       await query('DELETE FROM "Usuario" WHERE "rolId" = $1', [rolId]);
       await query('DELETE FROM "Rol" WHERE id = $1', [rolId]);

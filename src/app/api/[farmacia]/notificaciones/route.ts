@@ -61,7 +61,9 @@ export const GET = pharmacyRoute(async (_request, pharmacy, db) => {
       : [],
     isPrivate && inventory
       ? prismaPrivada.alertaRetiro.count({ where: { estado: "ACTIVA" } })
-      : 0,
+      : inventory
+        ? db.retiroAsistencial.count()
+        : 0,
     isPrivate && roleHasPermission(user.rol, "compras")
       ? prismaPrivada.ordenCompra.count({
           where: {

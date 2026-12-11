@@ -39,5 +39,11 @@ export default async function DispensacionPage({
       entidadId: ficha.id,
       motivo: "FICHA",
     });
-  return <Dispensacion fichaInicial={ficha} recetasIniciales={recetas} />;
+  return (
+    <Dispensacion
+      fichaInicial={ficha}
+      recetasIniciales={recetas}
+      puedeControlar={canOperate(user, "controlados_firmar")}
+    />
+  );
 }

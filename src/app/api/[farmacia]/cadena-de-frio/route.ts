@@ -44,7 +44,14 @@ export const POST = pharmacyRoute(async (request, farmacia, db) => {
   try {
     requireBranch(scope);
     return Response.json(
-      await ejecutarCadenaFrio(db, farmacia, scope, user.id, input),
+      await ejecutarCadenaFrio(
+        db,
+        farmacia,
+        scope,
+        user.id,
+        input,
+        canOperate(user, "controlados_firmar"),
+      ),
       { status: 201 },
     );
   } catch (error) {

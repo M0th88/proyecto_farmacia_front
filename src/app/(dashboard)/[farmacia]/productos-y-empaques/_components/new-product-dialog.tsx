@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { productOptions, productOptionsQueryKey } from "../actions";
+import formStyles from "./product-form.module.css";
 
 const ProductForm = dynamic(
   () => import("./product-form").then((mod) => mod.ProductForm),
@@ -41,7 +42,12 @@ export function NewProductDialog({
           if (!saving) setOpen(value);
         }}
         title="Añadir producto"
-        description="Ingresa los datos del producto, su precio y su clasificación."
+        description={
+          otros
+            ? "Ingresa los datos del producto, su precio y su categoría."
+            : "Ingresa el nombre y completa los datos disponibles de la presentación, el registro sanitario y la conservación."
+        }
+        className={otros ? undefined : formStyles.productModal}
       >
         {options.isPending ? (
           <Skeleton style={{ height: 300 }} />

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import {
   type PharmacyParams,
@@ -35,6 +36,7 @@ export default async function RemesasPage({ params }: PharmacyParams) {
           include: {
             lote: {
               select: {
+                id: true,
                 numeroLote: true,
                 fechaVencimiento: true,
                 medicamento: { select: { nombre: true } },
@@ -117,8 +119,13 @@ export default async function RemesasPage({ params }: PharmacyParams) {
                   <td>
                     {r.detalles.map((d) => (
                       <small key={d.id} style={{ display: "block" }}>
-                        {d.lote.medicamento.nombre} · lote {d.lote.numeroLote} ·
-                        vence{" "}
+                        {d.lote.medicamento.nombre} ·{" "}
+                        <Link
+                          href={`/asistencial/inventario-historico/lotes/${d.lote.id}`}
+                        >
+                          lote {d.lote.numeroLote}
+                        </Link>{" "}
+                        · vence{" "}
                         {fechaVencimientoAsistencial(d.lote.fechaVencimiento)} ·{" "}
                         {d.cantidad} u.
                       </small>

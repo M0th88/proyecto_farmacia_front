@@ -120,6 +120,8 @@ model Medicamento {
 
   precioVenta    Decimal?       @db.Decimal(12, 2)
   condicionVenta CondicionVenta @default(SIN_CLASIFICAR)
+  controlLegal   ControlLegalAsistencial @default(PENDIENTE)
+  fuenteControl  String?
   stockMinimo    Int            @default(0)
 
   activo Boolean @default(true)
@@ -164,6 +166,7 @@ model FichaMedicamentoChile {
   viaAdministracion        String?
   tipoAlmacenamiento       String?
   condicionAlmacenamiento  String?
+  presentacionEnvase       String?
   actualizadoEn            DateTime    @updatedAt
 }
 
@@ -184,6 +187,7 @@ model Lote {
   detallesVenta DetalleVenta[]
   dispensados   DispensacionDetalle[]
   remesas       RemesaDetalle[]
+  retiro        RetiroAsistencial?
 
   creadoEn DateTime @default(now())
 
@@ -298,6 +302,7 @@ model CasoCuarentena {
   motivoResolucion String?
   resueltoPor      Int?
   resueltoEn       DateTime?
+  correccion       CorreccionDispensacion?
 
   @@index([tipo, resueltoEn])
   @@index([stockId])
@@ -377,15 +382,64 @@ model MovimientoStock {
   tipo     TipoMovimientoStock
   cantidad Int
   motivo   String?
+  origen   OrigenMovimientoAsistencial?
+  ubicacionId Int?
+  destinoId Int?
+  ubicacionRotulo String?
+  destinoRotulo String?
+  usuarioId Int?
+  numeroLoteRotulo String?
+  vencimientoRotulo DateTime? @db.Date
+  controlLegal ControlLegalAsistencial?
+  remesaDetalleId Int?
+  dispensacionDetalleId Int?
+  correccionId Int?
+  claveOperacion String? @unique
 
   loteId Int
 
   lote Lote @relation(fields: [loteId], references: [id])
+  remesaDetalle RemesaDetalle? @relation(fields: [remesaDetalleId], references: [id], onDelete: Restrict)
+  dispensacionDetalle DispensacionDetalle? @relation(fields: [dispensacionDetalleId], references: [id], onDelete: Restrict)
+  correccion CorreccionDispensacion? @relation(fields: [correccionId], references: [id], onDelete: Restrict)
 
   creadoEn DateTime @default(now())
 
   @@index([loteId])
   @@index([creadoEn])
+  @@index([controlLegal, id])
+  @@index([remesaDetalleId])
+  @@index([dispensacionDetalleId])
+  @@index([correccionId])
+}
+
+enum OrigenMovimientoAsistencial {
+  REMESA
+  DISPENSACION
+  CONTINGENCIA
+  TRASLADO
+  AJUSTE
+  CUARENTENA
+  CADENA_FRIO
+  RETIRO_VENCIDO
+  CORRECCION_ENTREGA
+}
+
+enum ControlLegalAsistencial {
+  PENDIENTE
+  NO_CONTROLADO
+  PSICOTROPICO
+  ESTUPEFACIENTE
+}
+
+model RetiroAsistencial {
+  id Int @id @default(autoincrement())
+  loteId Int @unique
+  referencia String
+  motivo String
+  usuarioId Int
+  creadoEn DateTime @default(now())
+  lote Lote @relation(fields: [loteId], references: [id])
 }
 
 enum TipoPrograma {
@@ -511,6 +565,7 @@ model RecetaAsistencialLinea {
 
   receta      RecetaAsistencial @relation(fields: [recetaId], references: [id], onDelete: Cascade)
   medicamento Medicamento      @relation(fields: [medicamentoId], references: [id])
+  revisiones RevisionControlAsistencial[]
 
   @@id([recetaId, medicamentoId])
   @@index([medicamentoId])
@@ -576,13 +631,60 @@ model DispensacionDetalle {
   loteId         Int
   ubicacionId    Int
   cantidad       Int
+  cantidadCorregida Int @default(0)
+  revisionControlId Int?
 
   dispensacion Dispensacion @relation(fields: [dispensacionId], references: [id], onDelete: Cascade)
   medicamento  Medicamento  @relation(fields: [medicamentoId], references: [id])
   lote         Lote         @relation(fields: [loteId], references: [id])
+  revisionControl RevisionControlAsistencial? @relation(fields: [revisionControlId], references: [id], onDelete: Restrict)
+  correcciones CorreccionDispensacion[]
+  movimientos MovimientoStock[]
 
   @@index([dispensacionId])
   @@index([medicamentoId])
+  @@index([loteId])
+  @@index([revisionControlId])
+}
+
+model RevisionControlAsistencial {
+  id Int @id @default(autoincrement())
+  recetaId Int
+  medicamentoId Int
+  documento CondicionVenta
+  clase ControlLegalAsistencial
+  referencia String
+  usuarioId Int
+  creadoEn DateTime @default(now())
+
+  linea RecetaAsistencialLinea @relation(fields: [recetaId, medicamentoId], references: [recetaId, medicamentoId], onDelete: Restrict)
+  entregas DispensacionDetalle[]
+
+  @@unique([medicamentoId, documento, referencia], map: "RevisionControlAsistencial_referencia_key")
+  @@index([recetaId, medicamentoId, id], map: "RevisionControlAsistencial_linea_idx")
+}
+
+enum DestinoCorreccionAsistencial {
+  REINGRESO
+  CUARENTENA
+}
+
+model CorreccionDispensacion {
+  id Int @id @default(autoincrement())
+  detalleId Int
+  cantidad Int
+  motivo String
+  destino DestinoCorreccionAsistencial
+  usuarioId Int
+  claveOperacion String @unique
+  creadoEn DateTime @default(now())
+  casoId Int? @unique
+
+  detalle DispensacionDetalle @relation(fields: [detalleId], references: [id], onDelete: Restrict)
+  caso CasoCuarentena? @relation(fields: [casoId], references: [id], onDelete: Restrict)
+  movimientos MovimientoStock[]
+
+  @@index([detalleId])
 }
 
 /// Recepción de una remesa (por defecto CENABAST) con su guía de despacho.
@@ -608,8 +710,10 @@ model RemesaDetalle {
 
   remesa Remesa @relation(fields: [remesaId], references: [id], onDelete: Cascade)
   lote   Lote   @relation(fields: [loteId], references: [id])
+  movimientos MovimientoStock[]
 
   @@index([remesaId])
+  @@index([loteId])
 }
 
 model RegistroContingencia {

@@ -25,6 +25,7 @@ export type Movimiento = {
   cantidad: number;
   producto: string;
   lote: string;
+  loteId?: number;
   motivo: string;
   ubicacion: string | null;
   usuario: string | null;
@@ -154,6 +155,17 @@ export async function historicoInventario(
         _count: true,
       }),
     ]);
+    const ids = [...new Set(filas.flatMap((f) => f.usuarioId ?? []))];
+    const actores = await prismaAsistencial.usuario.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, nombre: true, apellido: true },
+    });
+    const nombres = new Map(
+      actores.map((u) => [
+        u.id,
+        [u.nombre, u.apellido].filter(Boolean).join(" "),
+      ]),
+    );
     movimientos = filas.map((f) => ({
       id: f.id,
       fecha: fechaHora.format(f.creadoEn),
@@ -161,9 +173,14 @@ export async function historicoInventario(
       cantidad: f.cantidad,
       producto: f.lote.medicamento.nombre,
       lote: f.lote.numeroLote,
-      motivo: f.motivo ?? "",
-      ubicacion: null,
-      usuario: null,
+      motivo: f.motivo ?? f.origen ?? "",
+      loteId: f.loteId,
+      ubicacion: f.ubicacionRotulo
+        ? [f.ubicacionRotulo, f.destinoRotulo].filter(Boolean).join(" → ")
+        : null,
+      usuario: f.usuarioId
+        ? (nombres.get(f.usuarioId) ?? `Usuario #${f.usuarioId}`)
+        : null,
     }));
     totales = grupos.map((g) => ({
       tipo: g.tipo,

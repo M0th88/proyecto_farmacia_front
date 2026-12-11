@@ -129,7 +129,6 @@ const groups: NavGroup[] = [
       {
         label: "Libro de Controlados",
         href: "/libro-controlados",
-        solo: "privada",
       },
     ],
   },

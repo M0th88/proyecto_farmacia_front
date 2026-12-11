@@ -3,6 +3,8 @@
 import { type FormEvent, useState } from "react";
 import type { FichaPaciente } from "@/lib/asistencial/dispensacion";
 import type { RecetaParaDispensar } from "@/lib/asistencial/recetas";
+import { esFiscalizado } from "@/lib/types/controlados";
+import { requiereClasificacion } from "@/lib/types/trazabilidad-asistencial";
 import { formatRut } from "@/lib/user-input";
 import {
   etiquetaMotivoPendiente,
@@ -20,6 +22,7 @@ type Props = {
   ficha: FichaPaciente;
   programa: FichaPaciente["programas"][number];
   receta: RecetaParaDispensar;
+  puedeControlar: boolean;
   enfocar: number;
   onBusy: (ocupado: boolean) => void;
   onSaved: (id: number, total: number) => Promise<void>;
@@ -31,6 +34,7 @@ export function SolicitudReceta({
   ficha,
   programa,
   receta,
+  puedeControlar,
   enfocar,
   onBusy,
   onSaved,
@@ -43,6 +47,7 @@ export function SolicitudReceta({
       : {};
   });
   const [clave] = useState(() => crypto.randomUUID());
+  const [controlada, setControlada] = useState(false);
   const [tercero, setTercero] = useState(false);
   const [rutRetira, setRutRetira] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -68,6 +73,7 @@ export function SolicitudReceta({
       claveOperacion: clave,
       pacienteRut: ficha.rut,
       recetaId: receta.id,
+      controlada: controlada || undefined,
       observaciones: form.get("observaciones"),
       retira:
         tercero && total > 0
@@ -141,6 +147,35 @@ export function SolicitudReceta({
         disabled={ocupado || !!problema || !programa.vigente}
       >
         <legend>Medicamentos de la receta</legend>
+        {puedeControlar &&
+          receta.lineas.some((l) => esFiscalizado(l.controlLegal)) && (
+            <div className={styles.opciones}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={controlada}
+                  onChange={(e) => {
+                    setControlada(e.target.checked);
+                    if (!e.target.checked)
+                      setBorrador((b) => {
+                        const siguientes = { ...b };
+                        for (const l of receta.lineas)
+                          if (
+                            b[l.medicamentoId] &&
+                            esFiscalizado(l.controlLegal)
+                          )
+                            siguientes[l.medicamentoId] = {
+                              ...b[l.medicamentoId],
+                              cantidad: "0",
+                            };
+                        return siguientes;
+                      });
+                  }}
+                />
+                Registrar por el flujo autorizado de controlados
+              </label>
+            </div>
+          )}
         <div className={styles.desplazable}>
           <table className={styles.tabla}>
             <thead>
@@ -165,7 +200,15 @@ export function SolicitudReceta({
                   0,
                   (m?.cuotaMensual ?? 0) - (m?.usadoMes ?? 0),
                 );
-                const maximo = Math.min(l.saldo, disponible, cuota);
+                const sinClasificar = requiereClasificacion(
+                  l.condicionVenta,
+                  l.controlLegal,
+                );
+                const fiscalizado = esFiscalizado(l.controlLegal);
+                const maximo =
+                  sinClasificar || (fiscalizado && (!controlada || !l.revisada))
+                    ? 0
+                    : Math.min(l.saldo, disponible, cuota);
                 function cambiarSolicitada(value: string) {
                   const unidades = Number(value);
                   const entrega = Math.min(unidades, maximo);
@@ -183,6 +226,14 @@ export function SolicitudReceta({
                       <b>{m?.nombre ?? l.medicamento}</b>
                       <br />
                       <small>{l.indicacion}</small>
+                      {sinClasificar && <p>Pendiente de clasificación</p>}
+                      {fiscalizado && (
+                        <p>
+                          {l.revisada
+                            ? "Revisión institucional registrada"
+                            : "Requiere revisión institucional"}
+                        </p>
+                      )}
                       {!!m?.lotes.length && (
                         <details>
                           <summary>Lotes aptos por vencimiento</summary>

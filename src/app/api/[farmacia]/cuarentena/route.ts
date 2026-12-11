@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Prisma } from "@/generated/asistencial/client";
 import type { Prisma as PrismaPrivada } from "@/generated/privada/client";
+import { registrarMovimientoAsistencial } from "@/lib/asistencial/movimientos";
 import { registrarEvento } from "@/lib/auditoria/eventos";
 import { pharmacyRoute } from "@/lib/auth/pharmacy-route";
 import { getPharmacyUser } from "@/lib/auth/session";
@@ -28,6 +29,7 @@ import {
   stockExpiry,
   vencioEnAsistencial,
 } from "@/lib/private/stock-dates";
+import { esFiscalizado } from "@/lib/types/controlados";
 import { tiposCuarentena } from "@/lib/types/cuarentena";
 
 const vistaSchema = z.enum([...tiposCuarentena, "SEGREGAR", "VENCIDOS"]);
@@ -307,11 +309,23 @@ export const POST = pharmacyRoute(async (request, farmacia, db) => {
       { error: "No tienes permiso para resolver cuarentenas." },
       { status: 403 },
     );
+  const puedeControlar = canOperate(user, "controlados_firmar");
 
   try {
     requireBranch(sucursalId);
     await db.$transaction(
       async (tx) => {
+        async function comprobarControl(loteId: number) {
+          if (farmacia !== "asistencial" || puedeControlar) return;
+          const lote = await tx.lote.findUnique({
+            where: { id: loteId },
+            select: { medicamento: { select: { controlLegal: true } } },
+          });
+          if (lote && esFiscalizado(lote.medicamento.controlLegal))
+            throw new ConflictoInventario(
+              "El retiro físico requiere autorización de controlados.",
+            );
+        }
         async function comprobarUbicacion(id: number | undefined) {
           if (sucursalId === undefined) return;
           const filtro = { sucursalId };
@@ -356,19 +370,26 @@ export const POST = pharmacyRoute(async (request, farmacia, db) => {
               registradoPor: user.id,
             },
           });
-          await tx.movimientoStock.create({
-            data: {
-              tipo: "AJUSTE",
-              loteId: stock.loteId,
-              cantidad: 0,
-              motivo: `Cuarentena ${input.tipo.toLowerCase()} #${caso.id} · ${caso.cantidad} unidades · ${input.motivo}`,
-              ...(farmacia === "privada" && {
-                origen: "CUARENTENA",
-                usuarioId: user.id,
-                ubicacionId: stock.ubicacionId,
-              }),
-            },
-          });
+          const movimiento = {
+            tipo: "AJUSTE" as const,
+            loteId: stock.loteId,
+            cantidad: 0,
+            motivo: `Cuarentena ${input.tipo.toLowerCase()} #${caso.id} · ${caso.cantidad} unidades · ${input.motivo}`,
+          };
+          const contexto = {
+            origen: "CUARENTENA" as const,
+            usuarioId: user.id,
+            ubicacionId: stock.ubicacionId,
+          };
+          if (farmacia === "asistencial")
+            await registrarMovimientoAsistencial(tx, {
+              ...movimiento,
+              ...contexto,
+            });
+          else
+            await tx.movimientoStock.create({
+              data: { ...movimiento, ...contexto },
+            });
           return;
         }
 
@@ -394,6 +415,7 @@ export const POST = pharmacyRoute(async (request, farmacia, db) => {
             throw new ConflictoInventario(
               "La existencia no tiene un vencimiento confirmado anterior a hoy.",
             );
+          await comprobarControl(stock.loteId);
           const actualizado = await tx.stock.updateMany({
             where: {
               id: stock.id,
@@ -423,7 +445,13 @@ export const POST = pharmacyRoute(async (request, farmacia, db) => {
                 ubicacionId: stock.ubicacionId,
               },
             );
-          else await tx.movimientoStock.create({ data: retiro });
+          else
+            await registrarMovimientoAsistencial(tx, {
+              ...retiro,
+              origen: "RETIRO_VENCIDO",
+              usuarioId: user.id,
+              ubicacionId: stock.ubicacionId,
+            });
           return;
         }
 
@@ -447,6 +475,17 @@ export const POST = pharmacyRoute(async (request, farmacia, db) => {
             "Este caso se resuelve desde Cadena de frío.",
           );
         const rechazo = input.resolucion === "RECHAZADO";
+        if (rechazo) await comprobarControl(caso.stock.loteId);
+        if (
+          !rechazo &&
+          farmacia === "asistencial" &&
+          (await tx.retiroAsistencial.findUnique({
+            where: { loteId: caso.stock.loteId },
+          }))
+        )
+          throw new ConflictoInventario(
+            "El lote tiene una alerta de retiro vigente.",
+          );
         if (
           !rechazo &&
           typeof caso.stock.lote.medicamento.frioMinimo === "number" &&
@@ -504,6 +543,7 @@ export const POST = pharmacyRoute(async (request, farmacia, db) => {
                   farmacia === "asistencial"
                     ? { gte: diaDb(stockDate(new Date())) }
                     : { gt: new Date() },
+                ...(farmacia === "asistencial" && { retiro: null }),
               },
             }),
           },
@@ -532,7 +572,13 @@ export const POST = pharmacyRoute(async (request, farmacia, db) => {
               ubicacionId: caso.stock.ubicacionId,
             },
           );
-        else await tx.movimientoStock.create({ data: resolucion });
+        else
+          await registrarMovimientoAsistencial(tx, {
+            ...resolucion,
+            origen: "CUARENTENA",
+            usuarioId: user.id,
+            ubicacionId: caso.stock.ubicacionId,
+          });
         const sucursalCaso =
           farmacia === "privada"
             ? (

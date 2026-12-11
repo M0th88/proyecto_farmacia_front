@@ -18,6 +18,7 @@ import {
   productOptionsQueryKey,
   productsQueryKey,
 } from "../actions";
+import formStyles from "./product-form.module.css";
 
 const ProductForm = dynamic(
   () => import("./product-form").then((mod) => mod.ProductForm),
@@ -53,6 +54,9 @@ export function ProductRecordDialog({
         if (!open && !saving) onClose();
       }}
       title={editing ? "Editar producto" : "Detalle del producto"}
+      className={
+        editing && !query.data?.otros ? formStyles.productModal : undefined
+      }
       description={
         editing
           ? "Actualiza los datos del producto y su ficha."
@@ -78,6 +82,7 @@ export function ProductRecordDialog({
         (editing ? (
           <ProductForm
             product={query.data}
+            otros={query.data.otros}
             options={options.data}
             onSaved={onClose}
             onCancel={onClose}

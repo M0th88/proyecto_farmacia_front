@@ -145,6 +145,7 @@ export type RecetaAsistencialInput = z.infer<typeof recetaAsistencialSchema>;
 
 export const solicitudDispensacionSchema = datosEntrega.extend({
   recetaId: z.number().int().positive("Selecciona una receta."),
+  controlada: z.boolean().optional(),
   items: z
     .array(
       z

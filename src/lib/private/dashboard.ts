@@ -70,7 +70,17 @@ export async function dashboardSnapshot(
     !access.inventory
       ? []
       : db
-        ? db.medicamento.findMany(productsQuery)
+        ? db.medicamento.findMany({
+            select: {
+              ...productsQuery.select,
+              lotes: {
+                include: {
+                  ...productsQuery.select.lotes.include,
+                  retiro: { select: { id: true } },
+                },
+              },
+            },
+          })
         : prismaPrivada.medicamento.findMany({
             select: {
               ...productsQuery.select,
@@ -106,13 +116,14 @@ export async function dashboardSnapshot(
         : lot.fechaVencimiento <= now;
       if (vencido) inventory.vencido += quantity;
       else {
-        available += lot.stocks
-          .filter((stock) => db || stockDisponibleFefo(stock, lot, now))
-          .reduce(
-            (sum, stock) =>
-              sum + stock.cantidad - (stock.cantidadBloqueada ?? 0),
-            0,
-          );
+        if (!("retiro" in lot && lot.retiro))
+          available += lot.stocks
+            .filter((stock) => db || stockDisponibleFefo(stock, lot, now))
+            .reduce(
+              (sum, stock) =>
+                sum + stock.cantidad - (stock.cantidadBloqueada ?? 0),
+              0,
+            );
         if (days <= 30) inventory.proximo += quantity;
         else inventory.vigente += quantity;
       }

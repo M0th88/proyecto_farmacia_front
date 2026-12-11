@@ -23,6 +23,7 @@ import { reportesSimulacion } from "@/lib/private/simulacion-controlados";
 import { idLibro, leyendaSimulacion } from "@/lib/types/controlados";
 import { SinPermiso } from "../_components/solo-asistencial";
 import { ClasificarProducto } from "./_components/clasificar-producto";
+import { LibroAsistencial } from "./_components/libro-asistencial";
 import { LibroControlados } from "./_components/libro-controlados";
 import styles from "./_components/libro-controlados.module.css";
 
@@ -38,14 +39,20 @@ export default async function LibroControladosPage({
     sucursal?: string;
     desde?: string;
     hasta?: string;
+    antes?: string;
   }>;
 }) {
   const pharmacy = await resolvePharmacy(params);
   const user = await requirePharmacySection(pharmacy, "/libro-controlados");
-  if (pharmacy !== "privada")
+  if (pharmacy === "asistencial") {
+    await connection();
     return (
-      <SinPermiso texto="El Libro de Controlados está disponible en Farmacia Privada." />
+      <LibroAsistencial
+        antes={(await searchParams).antes}
+        puedeClasificar={canOperate(user, "controlados_firmar")}
+      />
     );
+  }
   const alcance = branchScope(user);
   if (alcance === 0) return <SinPermiso texto={branchAssignmentMessage} />;
   await connection();

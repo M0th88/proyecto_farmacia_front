@@ -112,6 +112,11 @@ export const PATCH = pharmacyRoute(async (request, pharmacy, db) => {
   if (pharmacy === "privada") return privada.PATCH(request);
   const user = await inventoryUser(pharmacy);
   if (!user) return denied();
+  if (!roleHasPermission(user.rol, "inventario_liberar"))
+    return Response.json(
+      { error: "Tu rol no puede ajustar existencias." },
+      { status: 403 },
+    );
   const parsed = stockEditSchema.safeParse(
     await request.json().catch(() => null),
   );
@@ -121,7 +126,14 @@ export const PATCH = pharmacyRoute(async (request, pharmacy, db) => {
       { status: 400 },
     );
   try {
-    return Response.json(await editStock(parsed.data, user.id, db));
+    return Response.json(
+      await editStock(
+        parsed.data,
+        user.id,
+        db,
+        roleHasPermission(user.rol, "controlados_firmar"),
+      ),
+    );
   } catch (error) {
     return Response.json(
       {

@@ -215,6 +215,11 @@ export async function productDetail(
   if (!product) return null;
   return {
     id: product.id,
+    otros:
+      !!product.datosCatalogo &&
+      typeof product.datosCatalogo === "object" &&
+      !Array.isArray(product.datosCatalogo) &&
+      product.datosCatalogo.tipoProducto === "OTRO",
     creadoEn: product.creadoEn.toISOString(),
     actualizadoEn: product.actualizadoEn.toISOString(),
     profile: {
